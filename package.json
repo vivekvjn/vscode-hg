@@ -29,7 +29,6 @@
     "multi-root ready"
   ],
   "icon": "icon.png",
-  "enabledApiProposals": [],
   "categories": [
     "SCM Providers",
     "Other"
