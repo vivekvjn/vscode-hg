@@ -16,7 +16,7 @@
   "bugs": {
     "url": "https://github.com/vivekvjn/vscode-hg/issues"
   },
-  "version": "2.0.4",
+  "version": "2.0.5",
   "engines": {
     "vscode": "^1.67.0"
   },
