@@ -4,7 +4,7 @@
 
 # Prerequisites
 
-> **Note**: This extension leverages your machine's Mercurial (hg) installation,  
+> **Note**: This extension leverages your machine's Mercurial (hg) installation,
 > so you need to [install Mercurial](https://www.mercurial-scm.org) first.
 
 > **Note 2**: This is a fork of mrcrowl/vscode-hg who seems to be slightly inactive atm.
@@ -33,7 +33,6 @@
 
 - Undo/rollback.
 
-
 ## Initialize a new repo
 
 ![Init a repo](images/init.gif)
@@ -56,21 +55,21 @@
 
 `hg.useBookmarks { boolean }`
 
-- Choose between [bookmarks](https://www.mercurial-scm.org/wiki/Bookmarks) vs. [named-branches](https://www.mercurial-scm.org/wiki/NamedBranches):  
-  `"false"` — named-branches mode (default)  
+- Choose between [bookmarks](https://www.mercurial-scm.org/wiki/Bookmarks) vs. [named-branches](https://www.mercurial-scm.org/wiki/NamedBranches):
+  `"false"` — named-branches mode (default)
   `"true"` — bookmarks mode
 
 `hg.pushPullScope { all | current | default }`
 
 - Specifies what to include in Push/Pull operations.
 - Depends on the choice of `hg.useBookmarks`.
-- For named-branches mode: &nbsp; (i.e. `hg.useBookmarks` = false)  
-  `"all"` &mdash; all branches / unrestricted (this is the default)  
-  `"current"` &mdash; only includes changesets for the current branch  
+- For named-branches mode: &nbsp; (i.e. `hg.useBookmarks` = false)
+  `"all"` &mdash; all branches / unrestricted (this is the default)
+  `"current"` &mdash; only includes changesets for the current branch
   `"default"` &mdash; only includes changesets for the _default_ branch
-- For bookmarks mode: &nbsp; (i.e. `hg.useBookmarks` = true)  
-  `"all"` &mdash; all bookmarks / unrestricted (this is the default)  
-  `"current"` &mdash; only includes changesets for the active bookmark  
+- For bookmarks mode: &nbsp; (i.e. `hg.useBookmarks` = true)
+  `"all"` &mdash; all bookmarks / unrestricted (this is the default)
+  `"current"` &mdash; only includes changesets for the active bookmark
   `"default"` &mdash; only includes changesets for bookmarks on the _default_ branch
 
 `hg.pushPullBranch` _**DEPRECATED**_ `{ all | current | default }`
@@ -81,8 +80,8 @@
 
 `hg.autoUpdate { boolean }`
 
-- Enables automatic update of working directory to branch/bookmark head after pulling (equivalent to `hg pull --update`)  
-  `"true"` &mdash; enabled  
+- Enables automatic update of working directory to branch/bookmark head after pulling (equivalent to `hg pull --update`)
+  `"true"` &mdash; enabled
   `"false"` &mdash; disabled, manual update/merge required
 
 `hg.autoInOut { boolean }`
@@ -94,21 +93,21 @@
 
 `hg.autoRefresh { boolean }`
 
-- Enables automatic refreshing of Source Control tab and badge counter when files within the project change:  
-  `"true"` &mdash; enabled  
+- Enables automatic refreshing of Source Control tab and badge counter when files within the project change:
+  `"true"` &mdash; enabled
   `"false"` &mdash; disabled, manual refresh still available.
 
 `hg.countBadge { tracked | all | off }`
 
-- Controls the badge counter for Source Control in the activity bar:  
-  `"tracked"` &mdash; only count changes to tracked files (default).  
-  `"all"` &mdash; include untracked files in count.  
+- Controls the badge counter for Source Control in the activity bar:
+  `"tracked"` &mdash; only count changes to tracked files (default).
+  `"all"` &mdash; include untracked files in count.
   `"off"` &mdash; no badge counter.
 
 `hg.allowPushNewBranches { boolean }`
 
-- Overrides the warning that normally occurs when a new branch is pushed:  
-  `"true"` &mdash; new branches are pushed without warning (default).  
+- Overrides the warning that normally occurs when a new branch is pushed:
+  `"true"` &mdash; new branches are pushed without warning (default).
   `"false"` &mdash; shows a prompt when new branches are being pushed (e.g `hg push --new-branch`)
 
 `hg.path { string | null }`
@@ -126,18 +125,18 @@
   `"cli"` &mdash; spawn a new `hg` process per command (default).
   `"server"` &mdash; run a command server process &nbsp;_i.e. `hg serve --cmdserve`_
 
-
 # Feedback & Contributing
 
 - Please report any bugs, suggestions or documentation requests via the [Github issues](https://github.com/vivekvjn/vscode-hg/issues) (_yes_, I see the irony).
 - Feel free to submit [pull requests](https://github.com/vivekvjn/vscode-hg/pulls).
 
-
 ## Release
-  This starts a git-flow release branch with recommened semver and bumps version number and updates changelog
-  ```sh
-  npm run release
-  ``` 
+
+This starts a git-flow release branch with recommened semver and bumps version number and updates changelog
+
+```sh
+npm run release
+```
 
 # Acknowledgements
 
