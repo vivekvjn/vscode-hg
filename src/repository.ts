@@ -82,7 +82,6 @@ const timeout = (millis: number) => new Promise(c => setTimeout(c, millis));
 const localize = nls.loadMessageBundle();
 const iconsRootPath = path.join(
   path.dirname(__dirname),
-  '..',
   'resources',
   'icons'
 );

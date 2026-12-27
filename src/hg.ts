@@ -174,14 +174,14 @@ export class HgFinder {
           cp.exec(
             'hg --version',
             { encoding: 'utf-8' },
-            (err, stdout: Buffer) => {
+            (err, stdout: string) => {
               if (err) {
                 return e('hg not found');
               }
 
               return c({
                 path,
-                version: parseVersion(stdout.toString('utf8').trim())
+                version: parseVersion(stdout.trim())
               });
             }
           );

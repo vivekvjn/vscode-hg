@@ -1,0 +1,29 @@
+// See https://containers.dev/implementors/json_reference/
+{
+  "name": "vscode-hg",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "node",
+  // Chromium (used by the integration tests) needs more than Docker's default 64MB
+  "runArgs": ["--shm-size=1g"],
+  // Kept across rebuilds: Claude Code's login, settings and history; GitHub CLI's login; bash history
+  "mounts": [
+    "source=vscode-hg-claude,target=/home/node/.claude,type=volume",
+    "source=vscode-hg-gh,target=/home/node/.config/gh,type=volume",
+    "source=vscode-hg-bash-history,target=/commandhistory,type=volume"
+  ],
+  // Moves ~/.claude.json into the volume too
+  "containerEnv": { "CLAUDE_CONFIG_DIR": "/home/node/.claude" },
+  "postCreateCommand": "pnpm install --frozen-lockfile",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "ms-vscode.extension-test-runner"
+      ]
+    }
+  }
+}
