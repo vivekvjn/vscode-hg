@@ -1,5 +1,8 @@
 # Overview
 
+[![CI](https://github.com/vivekvjn/vscode-hg/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vivekvjn/vscode-hg/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vivekvjn/vscode-hg/badges/coverage.json)](https://github.com/vivekvjn/vscode-hg/actions/workflows/ci.yml)
+
 ### Integrated Mercurial source control
 
 # Prerequisites

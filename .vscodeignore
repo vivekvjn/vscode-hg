@@ -3,6 +3,8 @@
 .vscode/**
 .vscode-test/**
 .vscode-test.mjs
+.github/**
+coverage/**
 .gitignore
 .prettierrc
 commitlint.config.js

@@ -805,6 +805,8 @@
     "pretest": "pnpm run compile",
     "test": "vscode-test",
     "test:headless": "xvfb-run -a pnpm test",
+    "coverage": "pnpm test --coverage",
+    "coverage:headless": "xvfb-run -a pnpm run coverage",
     "package": "vsce package",
     "release": "commit-and-tag-version",
     "prepare": "husky"
