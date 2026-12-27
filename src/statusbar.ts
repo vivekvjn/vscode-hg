@@ -18,7 +18,7 @@ const localize = nls.loadMessageBundle();
 const enum SyncStatus {
   None = 0,
   Pushing = 1,
-  Pulling = 2
+  Pulling = 2,
 }
 
 interface CurrentRef {
@@ -37,7 +37,7 @@ class ScopeStatusBar {
     repository.onDidChange(
       this._onDidChange.fire,
       this._onDidChange,
-      this.disposables
+      this.disposables,
     );
   }
 
@@ -45,7 +45,7 @@ class ScopeStatusBar {
     useBookmarks: boolean,
     currentBranch: Ref | undefined,
     activeBookmark: Bookmark | undefined,
-    repoStatus: IRepoStatus | undefined
+    repoStatus: IRepoStatus | undefined,
   ): CurrentRef {
     const mergeIcon = repoStatus && repoStatus.isMerge ? '$(git-merge)' : '';
 
@@ -55,12 +55,12 @@ class ScopeStatusBar {
       } else if (repoStatus) {
         return {
           ref: repoStatus.parents[0],
-          icon: mergeIcon || '$(issue-opened)'
+          icon: mergeIcon || '$(issue-opened)',
         };
       } else {
         return {
           ref: { type: RefType.Commit, name: '' },
-          icon: mergeIcon || '$(issue-opened)'
+          icon: mergeIcon || '$(issue-opened)',
         };
       }
     } else {
@@ -75,7 +75,7 @@ class ScopeStatusBar {
       useBookmarks,
       currentBranch,
       activeBookmark,
-      repoStatus
+      repoStatus,
     );
 
     if (!currentRef.ref) {
@@ -94,12 +94,12 @@ class ScopeStatusBar {
       command: 'hg.update',
       tooltip: localize('update', 'Update...'),
       title,
-      arguments: [this.repository]
+      arguments: [this.repository],
     };
   }
 
   dispose(): void {
-    this.disposables.forEach(d => d.dispose());
+    this.disposables.forEach((d) => d.dispose());
   }
 }
 
@@ -117,14 +117,14 @@ class SyncStatusBar {
   private static StartState: SyncStatusBarState = {
     autoInOut: {
       status: AutoInOutStatuses.Disabled,
-      error: ''
+      error: '',
     },
     nextCheckTime: new Date(),
     syncStatus: SyncStatus.None,
     hasPaths: false,
     branch: undefined,
     bookmark: undefined,
-    syncCounts: { incoming: 0, outgoing: 0 }
+    syncCounts: { incoming: 0, outgoing: 0 },
   };
 
   private _onDidChange = new EventEmitter<void>();
@@ -147,7 +147,7 @@ class SyncStatusBar {
     repository.onDidChangeOperations(
       this.onOperationsChange,
       this,
-      this.disposables
+      this.disposables,
     );
     this._onDidChange.fire();
   }
@@ -168,7 +168,7 @@ class SyncStatusBar {
     this.state = {
       ...this.state,
       syncStatus: this.getSyncStatus(),
-      autoInOut: this.repository.autoInOutState
+      autoInOut: this.repository.autoInOutState,
     };
   }
 
@@ -179,13 +179,15 @@ class SyncStatusBar {
       branch: this.repository.currentBranch,
       bookmark: this.repository.activeBookmark,
       syncCounts: this.repository.syncCounts,
-      autoInOut: this.repository.autoInOutState
+      autoInOut: this.repository.autoInOutState,
     };
   }
 
-  private describeAutoInOutStatus(
-    refName: string | undefined
-  ): { icon: string; message?: string; status: AutoInOutStatuses } {
+  private describeAutoInOutStatus(refName: string | undefined): {
+    icon: string;
+    message?: string;
+    status: AutoInOutStatuses;
+  } {
     const { autoInOut } = this.state;
     switch (autoInOut.status) {
       case AutoInOutStatuses.Enabled:
@@ -196,14 +198,14 @@ class SyncStatusBar {
                 'synced next check scoped',
                 '{0} is synced (next check {1})',
                 refName,
-                time
+                time,
               )
             : localize('synced next check', 'Synced (next check {0})', time);
 
           return {
             icon: '$(check)',
             message,
-            status: AutoInOutStatuses.Enabled
+            status: AutoInOutStatuses.Enabled,
           };
         } else {
           return { icon: '', message: '', status: AutoInOutStatuses.Enabled };
@@ -215,7 +217,7 @@ class SyncStatusBar {
           message: `${localize('remote error', 'Remote error')}: ${
             autoInOut.error
           }`,
-          status: AutoInOutStatuses.Error
+          status: AutoInOutStatuses.Error,
         };
 
       case AutoInOutStatuses.Disabled:
@@ -226,7 +228,7 @@ class SyncStatusBar {
         return {
           icon: '$(cloud-download)',
           message,
-          status: AutoInOutStatuses.Disabled
+          status: AutoInOutStatuses.Disabled,
         };
     }
   }
@@ -260,13 +262,13 @@ class SyncStatusBar {
               'Pull {0} changeset{1} ({2} only)',
               syncCounts.incoming,
               plural,
-              scopeName
+              scopeName,
             )
           : localize(
               'pull changesets',
               'Pull {0} changeset{1}',
               syncCounts.incoming,
-              plural
+              plural,
             );
       } else if (syncCounts && syncCounts.outgoing) {
         if (autoInOut.status === AutoInOutStatuses.Enabled) {
@@ -283,13 +285,13 @@ class SyncStatusBar {
               'Push {0} changeset{1} ({2} only)',
               syncCounts.outgoing,
               plural,
-              scopeName
+              scopeName,
             )
           : localize(
               'push changesets',
               'Push {0} changeset{1}',
               syncCounts.outgoing,
-              plural
+              plural,
             );
       }
     } else {
@@ -312,12 +314,12 @@ class SyncStatusBar {
       command,
       title: `${icon} ${text}`.trim(),
       tooltip,
-      arguments: [this.repository]
+      arguments: [this.repository],
     };
   }
 
   dispose(): void {
-    this.disposables.forEach(d => d.dispose());
+    this.disposables.forEach((d) => d.dispose());
   }
 }
 
@@ -334,7 +336,7 @@ export class StatusBarCommands {
   get onDidChange(): Event<void> {
     return anyEvent(
       this.syncStatusBar.onDidChange,
-      this.scopeStatusBar.onDidChange
+      this.scopeStatusBar.onDidChange,
     );
   }
 

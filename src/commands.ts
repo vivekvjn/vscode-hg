@@ -20,7 +20,7 @@ import {
   SourceControl,
   SourceControlResourceGroup,
   TextDocumentShowOptions,
-  ViewColumn
+  ViewColumn,
 } from 'vscode';
 import {
   Ref,
@@ -36,7 +36,7 @@ import {
   CommitDetails,
   Revision,
   SyncOptions,
-  Bookmark
+  Bookmark,
 } from './hg';
 import { Model } from './model';
 import {
@@ -46,7 +46,7 @@ import {
   CommitScope,
   MergeStatus,
   LogEntriesOptions,
-  Repository
+  Repository,
 } from './repository';
 import * as path from 'path';
 import * as os from 'os';
@@ -58,7 +58,7 @@ import {
   ConflictGroup,
   ResourceGroup,
   ResourceGroupId,
-  isResourceGroup
+  isResourceGroup,
 } from './resourceGroups';
 import {
   interaction,
@@ -67,7 +67,7 @@ import {
   CommitSources,
   DescribedBackAction,
   DefaultRepoNotConfiguredAction,
-  LogMenuAPI
+  LogMenuAPI,
 } from './interaction';
 import { humanise } from './humanise';
 import * as vscode from 'vscode';
@@ -110,7 +110,7 @@ export class CommandCenter {
   constructor(
     private hg: Hg,
     model: Model | undefined,
-    private outputChannel: OutputChannel
+    private outputChannel: OutputChannel,
   ) {
     if (model) {
       this.model = model;
@@ -162,7 +162,7 @@ export class CommandCenter {
     resource: Resource,
     preview?: boolean,
     preserveFocus?: boolean,
-    preserveSelection?: boolean
+    preserveSelection?: boolean,
   ): Promise<void> {
     let left: Uri | undefined;
     let right: Uri | undefined;
@@ -183,7 +183,7 @@ export class CommandCenter {
     const opts: TextDocumentShowOptions = {
       preserveFocus,
       preview,
-      viewColumn: ViewColumn.Active
+      viewColumn: ViewColumn.Active,
     };
 
     const activeTextEditor = window.activeTextEditor;
@@ -206,7 +206,7 @@ export class CommandCenter {
         left,
         right,
         title,
-        opts
+        opts,
       );
     }
   }
@@ -322,7 +322,7 @@ export class CommandCenter {
       canSelectFolders: true,
       canSelectMany: false,
       defaultUri,
-      openLabel: localize('init repo', 'Initialize Repository')
+      openLabel: localize('init repo', 'Initialize Repository'),
     });
 
     if (!result || result.length === 0) {
@@ -337,9 +337,9 @@ export class CommandCenter {
         localize(
           'are you sure',
           "This will create an Hg repository in '{0}'. Are you sure you want to continue?",
-          uri.fsPath
+          uri.fsPath,
         ),
-        yes
+        yes,
       );
 
       if (answer !== yes) {
@@ -393,7 +393,7 @@ export class CommandCenter {
       return;
     }
 
-    const uris = resources.map(res => res.resourceUri);
+    const uris = resources.map((res) => res.resourceUri);
     const preview = uris.length === 1;
     const activeTextEditor = window.activeTextEditor;
 
@@ -401,7 +401,7 @@ export class CommandCenter {
       const opts: TextDocumentShowOptions = {
         preserveFocus: true,
         preview,
-        viewColumn: ViewColumn.Active
+        viewColumn: ViewColumn.Active,
       };
 
       // Check if active text editor has same path as other editor. we cannot compare via
@@ -477,16 +477,16 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s => s instanceof Resource && s.resourceGroup instanceof UntrackedGroup
+      (s) => s instanceof Resource && s.resourceGroup instanceof UntrackedGroup,
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.add(...uris)
+      repository.add(...uris),
     );
   }
 
@@ -503,18 +503,18 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s =>
+      (s) =>
         s instanceof Resource &&
-        s.resourceGroup instanceof WorkingDirectoryGroup
+        s.resourceGroup instanceof WorkingDirectoryGroup,
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.forget(...uris)
+      repository.forget(...uris),
     );
   }
 
@@ -531,19 +531,19 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s =>
+      (s) =>
         s instanceof Resource &&
         (s.resourceGroup instanceof WorkingDirectoryGroup ||
-          s.resourceGroup instanceof MergeGroup)
+          s.resourceGroup instanceof MergeGroup),
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.stage(...uris)
+      repository.stage(...uris),
     );
   }
 
@@ -561,19 +561,19 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s =>
+      (s) =>
         s instanceof Resource &&
         s.resourceGroup instanceof ConflictGroup &&
-        s.mergeStatus === MergeStatus.UNRESOLVED
+        s.mergeStatus === MergeStatus.UNRESOLVED,
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.resolve(resources, { mark: true })
+      repository.resolve(resources, { mark: true }),
     );
   }
 
@@ -586,19 +586,19 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s =>
+      (s) =>
         s instanceof Resource &&
         s.resourceGroup instanceof ConflictGroup &&
-        s.mergeStatus === MergeStatus.UNRESOLVED
+        s.mergeStatus === MergeStatus.UNRESOLVED,
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.resolve(resources)
+      repository.resolve(resources),
     );
   }
 
@@ -611,18 +611,18 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s =>
+      (s) =>
         s instanceof Resource &&
         s.resourceGroup instanceof MergeGroup &&
-        s.mergeStatus !== MergeStatus.UNRESOLVED
+        s.mergeStatus !== MergeStatus.UNRESOLVED,
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.unresolve(resources)
+      repository.unresolve(resources),
     );
   }
 
@@ -641,16 +641,16 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s => s instanceof Resource && s.resourceGroup instanceof StagingGroup
+      (s) => s instanceof Resource && s.resourceGroup instanceof StagingGroup,
     ) as Resource[];
 
     if (!scmResources.length) {
       return;
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.unstage(...uris)
+      repository.unstage(...uris),
     );
   }
 
@@ -672,7 +672,7 @@ export class CommandCenter {
     }
 
     const scmResources = resourceStates.filter(
-      s => s instanceof Resource && s.isDirtyStatus
+      (s) => s instanceof Resource && s.isDirtyStatus,
     ) as Resource[];
 
     if (!scmResources.length) {
@@ -681,28 +681,28 @@ export class CommandCenter {
 
     const [discardResources, addedResources] = partition(
       scmResources,
-      s => s.status !== Status.ADDED
+      (s) => s.status !== Status.ADDED,
     );
     if (discardResources.length > 0) {
-      const confirmFilenames = discardResources.map(r =>
-        path.basename(r.resourceUri.fsPath)
+      const confirmFilenames = discardResources.map((r) =>
+        path.basename(r.resourceUri.fsPath),
       );
-      const addedFilenames = addedResources.map(r =>
-        path.basename(r.resourceUri.fsPath)
+      const addedFilenames = addedResources.map((r) =>
+        path.basename(r.resourceUri.fsPath),
       );
 
       const confirmed = await interaction.confirmDiscardChanges(
         confirmFilenames,
-        addedFilenames
+        addedFilenames,
       );
       if (!confirmed) {
         return;
       }
     }
 
-    const resources = scmResources.map(r => r.resourceUri);
+    const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.clean(...uris)
+      repository.clean(...uris),
     );
   }
 
@@ -716,7 +716,7 @@ export class CommandCenter {
   private async smartCommit(
     repository: Repository,
     getCommitMessage: () => Promise<string | undefined>,
-    opts?: CommitOptions
+    opts?: CommitOptions,
   ): Promise<boolean> {
     // validate no conflicts
     const numConflictResources = repository.conflictGroup.resources.length;
@@ -738,26 +738,28 @@ export class CommandCenter {
       if (!opts || opts.scope === undefined) {
         if (numStagingResources > 0) {
           opts = {
-            scope: CommitScope.STAGED_CHANGES
+            scope: CommitScope.STAGED_CHANGES,
           };
         } else {
           opts = {
-            scope: CommitScope.CHANGES
+            scope: CommitScope.CHANGES,
           };
         }
       }
 
       if (opts.scope === CommitScope.CHANGES) {
-        const missingResources = repository.workingDirectoryGroup.resources.filter(
-          r => r.status === Status.MISSING
-        );
+        const missingResources =
+          repository.workingDirectoryGroup.resources.filter(
+            (r) => r.status === Status.MISSING,
+          );
         if (missingResources.length > 0) {
-          const missingFilenames = missingResources.map(r =>
-            repository.mapResourceToWorkspaceRelativePath(r)
+          const missingFilenames = missingResources.map((r) =>
+            repository.mapResourceToWorkspaceRelativePath(r),
           );
-          const deleteConfirmed = await interaction.confirmDeleteMissingFilesForCommit(
-            missingFilenames
-          );
+          const deleteConfirmed =
+            await interaction.confirmDeleteMissingFilesForCommit(
+              missingFilenames,
+            );
           if (!deleteConfirmed) {
             return false;
           }
@@ -793,13 +795,13 @@ export class CommandCenter {
 
   private async commitWithAnyInput(
     repository: Repository,
-    opts?: CommitOptions
+    opts?: CommitOptions,
   ): Promise<void> {
     const message = scm.inputBox.value;
     const didCommit = await this.smartCommit(
       repository,
       () => interaction.inputCommitMessage(message),
-      opts
+      opts,
     );
 
     if (message && didCommit) {
@@ -816,7 +818,7 @@ export class CommandCenter {
   async commitWithInput(repository: Repository): Promise<void> {
     const didCommit = await this.smartCommit(
       repository,
-      async () => repository.sourceControl.inputBox.value
+      async () => repository.sourceControl.inputBox.value,
     );
 
     if (didCommit) {
@@ -827,14 +829,14 @@ export class CommandCenter {
   @command('hg.commitStaged', { repository: true })
   async commitStaged(repository: Repository): Promise<void> {
     await this.commitWithAnyInput(repository, {
-      scope: CommitScope.STAGED_CHANGES
+      scope: CommitScope.STAGED_CHANGES,
     });
   }
 
   @command('hg.commitAll', { repository: true })
   async commitAll(repository: Repository): Promise<void> {
     await this.commitWithAnyInput(repository, {
-      scope: CommitScope.ALL_WITH_ADD_REMOVE
+      scope: CommitScope.ALL_WITH_ADD_REMOVE,
     });
   }
 
@@ -877,18 +879,18 @@ export class CommandCenter {
       if (unclean) {
         // unclean: only allow bookmarks already on the parents
         const parents = await repository.getParents();
-        refs = bookmarkRefs.filter(b =>
-          parents.some(p => p.hash.startsWith(b.commit!))
+        refs = bookmarkRefs.filter((b) =>
+          parents.some((p) => p.hash.startsWith(b.commit!)),
         );
         if (refs.length === 0) {
           // no current bookmarks, so fall back to warnings
           (await interaction.checkThenWarnOutstandingMerge(
             repository,
-            WarnScenario.Update
+            WarnScenario.Update,
           )) ||
             (await interaction.checkThenWarnUnclean(
               repository,
-              WarnScenario.Update
+              WarnScenario.Update,
             ));
           return;
         }
@@ -901,11 +903,11 @@ export class CommandCenter {
       if (
         (await interaction.checkThenWarnOutstandingMerge(
           repository,
-          WarnScenario.Update
+          WarnScenario.Update,
         )) ||
         (await interaction.checkThenWarnUnclean(
           repository,
-          WarnScenario.Update
+          WarnScenario.Update,
         ))
       ) {
         this.focusScm();
@@ -930,7 +932,7 @@ export class CommandCenter {
 
     const name = result.replace(
       /^\.|\/\.|\.\.|~|\^|:|\/$|\.lock$|\.lock\/|\\|\*|\s|^\s*$|\.$/g,
-      '-'
+      '-',
     );
     try {
       await repository.branch(name);
@@ -970,7 +972,7 @@ export class CommandCenter {
     if (
       (await interaction.checkThenWarnOutstandingMerge(
         repository,
-        WarnScenario.Merge
+        WarnScenario.Merge,
       )) ||
       (await interaction.checkThenWarnUnclean(repository, WarnScenario.Merge))
     ) {
@@ -981,7 +983,7 @@ export class CommandCenter {
     const otherHeads = await repository.getHeads({ excludeSelf: true });
     const placeholder = localize(
       'choose head',
-      'Choose head to merge into working directory:'
+      'Choose head to merge into working directory:',
     );
     const head = await interaction.pickHead(otherHeads, placeholder);
     if (head) {
@@ -994,7 +996,7 @@ export class CommandCenter {
     if (
       (await interaction.checkThenWarnOutstandingMerge(
         repository,
-        WarnScenario.Merge
+        WarnScenario.Merge,
       )) ||
       (await interaction.checkThenWarnUnclean(repository, WarnScenario.Merge))
     ) {
@@ -1010,7 +1012,7 @@ export class CommandCenter {
 
       const otherBranchHeads = await repository.getHeads({
         branch: currentBranch.name,
-        excludeSelf: true
+        excludeSelf: true,
       });
       if (otherBranchHeads.length === 0) {
         // 1 head
@@ -1026,7 +1028,7 @@ export class CommandCenter {
           'choose branch head',
           'Branch {0} has {1} heads. Choose which to merge:',
           currentBranch.name,
-          otherBranchHeads.length + 1
+          otherBranchHeads.length + 1,
         );
         const head = await interaction.pickHead(otherBranchHeads, placeHolder);
         if (head) {
@@ -1043,7 +1045,7 @@ export class CommandCenter {
         // 2+ heads
         const placeHolder = localize(
           'choose head',
-          'Choose head to merge with:'
+          'Choose head to merge with:',
         );
         const head = await interaction.pickHead(otherHeads, placeHolder);
         if (head) {
@@ -1056,7 +1058,7 @@ export class CommandCenter {
   private async doMerge(
     repository: Repository,
     otherRevision: string,
-    otherBranchName?: string
+    otherBranchName?: string,
   ) {
     try {
       const result = await repository.merge(otherRevision);
@@ -1067,12 +1069,12 @@ export class CommandCenter {
       } else if (currentBranch) {
         const defaultMergeMessage = await humanise.describeMerge(
           currentBranch.name!,
-          otherBranchName
+          otherBranchName,
         );
         const didCommit = await this.smartCommit(
           repository,
           async () =>
-            await interaction.inputCommitMessage('', defaultMergeMessage)
+            await interaction.inputCommitMessage('', defaultMergeMessage),
         );
 
         if (didCommit) {
@@ -1104,9 +1106,10 @@ export class CommandCenter {
     }
 
     // 'all' or 'default'
-    const nonDistinctHeadHashes = await repository.getHashesOfNonDistinctBookmarkHeads(
-      pushPullScope === 'default'
-    );
+    const nonDistinctHeadHashes =
+      await repository.getHashesOfNonDistinctBookmarkHeads(
+        pushPullScope === 'default',
+      );
     if (nonDistinctHeadHashes.length > 0) {
       interaction.warnNonDistinctHeads(nonDistinctHeadHashes);
       return false;
@@ -1116,9 +1119,8 @@ export class CommandCenter {
 
   private async validateBranchPush(repository: Repository): Promise<boolean> {
     const branch = repository.pushPullBranchName;
-    const multiHeadBranchNames = await repository.getBranchNamesWithMultipleHeads(
-      branch
-    );
+    const multiHeadBranchNames =
+      await repository.getBranchNamesWithMultipleHeads(branch);
     if (multiHeadBranchNames.length === 1) {
       const [branch] = multiHeadBranchNames;
       interaction.warnBranchMultipleHeads(branch);
@@ -1181,7 +1183,7 @@ export class CommandCenter {
         repository.getLogEntries(options),
       diffToLocal: (file: IFileStatus, commit: CommitDetails) => {},
       diffToParent: (file: IFileStatus, commit: CommitDetails) =>
-        this.diffFile(repository, commit.parent1, commit, file)
+        this.diffFile(repository, commit.parent1, commit, file),
     };
   }
 
@@ -1189,7 +1191,7 @@ export class CommandCenter {
   async log(repository: Repository) {
     interaction.presentLogSourcesMenu(
       this.createLogMenuAPI(repository),
-      typedConfig.useBookmarks
+      typedConfig.useBookmarks,
     );
   }
 
@@ -1199,7 +1201,7 @@ export class CommandCenter {
       CommitSources.Branch,
       { branch: '.' },
       typedConfig.useBookmarks,
-      this.createLogMenuAPI(repository)
+      this.createLogMenuAPI(repository),
     );
   }
 
@@ -1209,7 +1211,7 @@ export class CommandCenter {
       CommitSources.Branch,
       { branch: 'default' },
       typedConfig.useBookmarks,
-      this.createLogMenuAPI(repository)
+      this.createLogMenuAPI(repository),
     );
   }
 
@@ -1219,7 +1221,7 @@ export class CommandCenter {
       CommitSources.Repo,
       {},
       typedConfig.useBookmarks,
-      this.createLogMenuAPI(repository)
+      this.createLogMenuAPI(repository),
     );
   }
 
@@ -1245,11 +1247,11 @@ export class CommandCenter {
       CommitSources.File,
       logEntries,
       typedConfig.useBookmarks,
-      commit => () => {
+      (commit) => () => {
         if (uri) {
           this.diff(commit, uri);
         }
-      }
+      },
     );
 
     if (choice) {
@@ -1271,14 +1273,14 @@ export class CommandCenter {
     if (bookmarkName) {
       const bookmarkRefs = await repository.getRefs();
       const existingBookmarks = bookmarkRefs.filter(
-        ref => ref.type === RefType.Bookmark
+        (ref) => ref.type === RefType.Bookmark,
       ) as Bookmark[];
 
       const parents = await repository.getParents();
       const currentBookmark = existingBookmarks.filter(
-        b =>
+        (b) =>
           b.name === bookmarkName &&
-          parents.some(p => p.hash.startsWith(b.commit!))
+          parents.some((p) => p.hash.startsWith(b.commit!)),
       )[0];
       if (currentBookmark) {
         if (currentBookmark.active) {
@@ -1289,7 +1291,7 @@ export class CommandCenter {
       }
 
       const existingBookmarkNames = existingBookmarks.map(
-        (b: Bookmark) => b.name
+        (b: Bookmark) => b.name,
       );
       const alreadyExists = existingBookmarkNames.includes(bookmarkName);
       if (alreadyExists) {
@@ -1313,7 +1315,7 @@ export class CommandCenter {
 
     const bookmarkRefs = await repository.getRefs();
     const existingBookmarks = bookmarkRefs.filter(
-      ref => ref.type === RefType.Bookmark
+      (ref) => ref.type === RefType.Bookmark,
     ) as Bookmark[];
     const bookmark = await interaction.pickBookmarkToRemove(existingBookmarks);
     if (bookmark) {
@@ -1325,7 +1327,7 @@ export class CommandCenter {
     repository: Repository,
     rev1: Revision | undefined, // undefined for the parent of a root commit
     rev2: Revision,
-    file: IFileStatus
+    file: IFileStatus,
   ) {
     const uri = repository.toUri(file.path);
     const left = uri.with({ scheme: 'hg', query: rev1 ? rev1.hash : 'null' });
@@ -1340,7 +1342,7 @@ export class CommandCenter {
         'vscode.diff',
         left,
         right,
-        title
+        title,
       );
     }
   }
@@ -1356,7 +1358,7 @@ export class CommandCenter {
         'vscode.diff',
         left,
         right,
-        title
+        title,
       );
     }
   }
@@ -1365,7 +1367,7 @@ export class CommandCenter {
     id: string,
     key: string,
     method: Function,
-    options: CommandOptions
+    options: CommandOptions,
   ): (...args: any[]) => Promise<any> | undefined {
     const res = (...args) => {
       let result: Promise<any>;
@@ -1385,7 +1387,7 @@ export class CommandCenter {
           repositoryPromise = this.model.pickRepository();
         }
 
-        result = repositoryPromise.then(repository => {
+        result = repositoryPromise.then((repository) => {
           if (!repository) {
             return Promise.resolve();
           }
@@ -1394,7 +1396,7 @@ export class CommandCenter {
         });
       }
 
-      return result.catch(async err => {
+      return result.catch(async (err) => {
         const openLog = await interaction.errorPromptOpenLog(err);
         if (openLog) {
           this.outputChannel.show();
@@ -1442,46 +1444,49 @@ export class CommandCenter {
 
   private runByRepository<T>(
     resource: Uri,
-    fn: (repository: Repository, resource: Uri) => Promise<T>
+    fn: (repository: Repository, resource: Uri) => Promise<T>,
   ): Promise<T[]>;
   private runByRepository<T>(
     resources: Uri[],
-    fn: (repository: Repository, resources: Uri[]) => Promise<T>
+    fn: (repository: Repository, resources: Uri[]) => Promise<T>,
   ): Promise<T[]>;
   private async runByRepository<T>(
     arg: Uri | Uri[],
-    fn: (repository: Repository, resources: any) => Promise<T>
+    fn: (repository: Repository, resources: any) => Promise<T>,
   ): Promise<T[]> {
     const resources = arg instanceof Uri ? [arg] : arg;
     const isSingleResource = arg instanceof Uri;
 
-    const groups = resources.reduce((result, resource) => {
-      const repository = this.model.getRepository(resource);
+    const groups = resources.reduce(
+      (result, resource) => {
+        const repository = this.model.getRepository(resource);
 
-      if (!repository) {
-        console.warn('Could not find hg repository for ', resource);
+        if (!repository) {
+          console.warn('Could not find hg repository for ', resource);
+          return result;
+        }
+
+        const tuple = result.filter((r) => r.repository === repository)[0];
+
+        if (tuple) {
+          tuple.resources.push(resource);
+        } else {
+          result.push({ repository, resources: [resource] });
+        }
+
         return result;
-      }
-
-      const tuple = result.filter(r => r.repository === repository)[0];
-
-      if (tuple) {
-        tuple.resources.push(resource);
-      } else {
-        result.push({ repository, resources: [resource] });
-      }
-
-      return result;
-    }, [] as { repository: Repository; resources: Uri[] }[]);
+      },
+      [] as { repository: Repository; resources: Uri[] }[],
+    );
 
     const promises = groups.map(({ repository, resources }) =>
-      fn(repository as Repository, isSingleResource ? resources[0] : resources)
+      fn(repository as Repository, isSingleResource ? resources[0] : resources),
     );
 
     return Promise.all(promises);
   }
 
   dispose(): void {
-    this.disposables.forEach(d => d.dispose());
+    this.disposables.forEach((d) => d.dispose());
   }
 }

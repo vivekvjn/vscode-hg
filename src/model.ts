@@ -20,7 +20,7 @@ import {
   SourceControl,
   WorkspaceFoldersChangeEvent,
   TextEditor,
-  QuickPickItem
+  QuickPickItem,
 } from 'vscode';
 import {
   Hg,
@@ -41,7 +41,7 @@ import {
   CommitDetails,
   Revision,
   SyncOptions,
-  Bookmark
+  Bookmark,
 } from './hg';
 import {
   anyEvent,
@@ -53,7 +53,7 @@ import {
   dispose,
   groupBy,
   partition,
-  delay
+  delay,
 } from './util';
 import { memoize, throttle, debounce, sequentialize } from './decorators';
 import * as path from 'path';
@@ -70,12 +70,12 @@ import {
   StagingGroup,
   WorkingDirectoryGroup,
   UntrackedGroup,
-  ResourceGroupId
+  ResourceGroupId,
 } from './resourceGroups';
 import {
   interaction,
   PushCreatesNewHeadAction,
-  DefaultRepoNotConfiguredAction
+  DefaultRepoNotConfiguredAction,
 } from './interaction';
 import { AutoInOutStatuses, AutoInOutState } from './autoinout';
 import typedConfig from './config';
@@ -101,7 +101,7 @@ class RepositoryPick implements QuickPickItem {
   constructor(public readonly repository: Repository) {}
 }
 
-const exists = (path: string) => new Promise(c => fs.exists(path, c));
+const exists = (path: string) => new Promise((c) => fs.exists(path, c));
 
 export interface ModelChangeEvent {
   repository: Repository;
@@ -123,27 +123,25 @@ function isParent(parent: string, child: string): boolean {
 
 export class Model implements Disposable {
   private _onDidOpenRepository = new EventEmitter<Repository>();
-  readonly onDidOpenRepository: Event<Repository> = this._onDidOpenRepository
-    .event;
+  readonly onDidOpenRepository: Event<Repository> =
+    this._onDidOpenRepository.event;
 
   private _onDidCloseRepository = new EventEmitter<Repository>();
-  readonly onDidCloseRepository: Event<Repository> = this._onDidCloseRepository
-    .event;
+  readonly onDidCloseRepository: Event<Repository> =
+    this._onDidCloseRepository.event;
 
   private _onDidChangeRepository = new EventEmitter<ModelChangeEvent>();
-  readonly onDidChangeRepository: Event<ModelChangeEvent> = this
-    ._onDidChangeRepository.event;
+  readonly onDidChangeRepository: Event<ModelChangeEvent> =
+    this._onDidChangeRepository.event;
 
-  private _onDidChangeOriginalResource = new EventEmitter<
-    OriginalResourceChangeEvent
-  >();
-  readonly onDidChangeOriginalResource: Event<
-    OriginalResourceChangeEvent
-  > = this._onDidChangeOriginalResource.event;
+  private _onDidChangeOriginalResource =
+    new EventEmitter<OriginalResourceChangeEvent>();
+  readonly onDidChangeOriginalResource: Event<OriginalResourceChangeEvent> =
+    this._onDidChangeOriginalResource.event;
 
   private openRepositories: OpenRepository[] = [];
   get repositories(): Repository[] {
-    return this.openRepositories.map(r => r.repository);
+    return this.openRepositories.map((r) => r.repository);
   }
 
   private possibleHgRepositoryPaths = new Set<string>();
@@ -156,7 +154,7 @@ export class Model implements Disposable {
     this.enabled = typedConfig.enabled;
     this.configurationChangeDisposable = workspace.onDidChangeConfiguration(
       this.onDidChangeConfiguration,
-      this
+      this,
     );
 
     if (this.enabled) {
@@ -184,17 +182,17 @@ export class Model implements Disposable {
     workspace.onDidChangeWorkspaceFolders(
       this.onDidChangeWorkspaceFolders,
       this,
-      this.disposables
+      this.disposables,
     );
     this.onDidChangeWorkspaceFolders({
       added: workspace.workspaceFolders || [],
-      removed: []
+      removed: [],
     });
 
     window.onDidChangeVisibleTextEditors(
       this.onDidChangeVisibleTextEditors,
       this,
-      this.disposables
+      this.disposables,
     );
     this.onDidChangeVisibleTextEditors(window.visibleTextEditors);
 
@@ -204,19 +202,19 @@ export class Model implements Disposable {
     const onWorkspaceChange = anyEvent(
       fsWatcher.onDidChange,
       fsWatcher.onDidCreate,
-      fsWatcher.onDidDelete
+      fsWatcher.onDidDelete,
     );
-    const onHgRepositoryChange = filterEvent(onWorkspaceChange, uri =>
-      /\/\.hg\//.test(uri.path)
+    const onHgRepositoryChange = filterEvent(onWorkspaceChange, (uri) =>
+      /\/\.hg\//.test(uri.path),
     );
     const onPossibleHgRepositoryChange = filterEvent(
       onHgRepositoryChange,
-      uri => !this.getRepository(uri)
+      (uri) => !this.getRepository(uri),
     );
     onPossibleHgRepositoryChange(
       this.onPossibleHgRepositoryChange,
       this,
-      this.disposables
+      this.disposables,
     );
 
     this.scanWorkspaceFolders();
@@ -225,7 +223,7 @@ export class Model implements Disposable {
 
   private disable(): void {
     const openRepositories = [...this.openRepositories];
-    openRepositories.forEach(r => r.dispose());
+    openRepositories.forEach((r) => r.dispose());
     this.openRepositories = [];
 
     this.possibleHgRepositoryPaths.clear();
@@ -240,12 +238,12 @@ export class Model implements Disposable {
     for (const folder of workspace.workspaceFolders || []) {
       const root = folder.uri.fsPath;
       const children = await new Promise<string[]>((c, e) =>
-        fs.readdir(root, (err, r) => (err ? e(err) : c(r)))
+        fs.readdir(root, (err, r) => (err ? e(err) : c(r))),
       );
 
       children
-        .filter(child => child !== '.hg')
-        .forEach(child => this.tryOpenRepository(path.join(root, child)));
+        .filter((child) => child !== '.hg')
+        .forEach((child) => this.tryOpenRepository(path.join(root, child)));
     }
   }
 
@@ -266,36 +264,36 @@ export class Model implements Disposable {
 
   private async onDidChangeWorkspaceFolders({
     added,
-    removed
+    removed,
   }: WorkspaceFoldersChangeEvent): Promise<void> {
     const possibleRepositoryFolders = added.filter(
-      folder => !this.getOpenRepository(folder.uri)
+      (folder) => !this.getOpenRepository(folder.uri),
     );
 
     const activeRepositoriesList = window.visibleTextEditors
-      .map(editor => this.getRepository(editor.document.uri))
-      .filter(repository => !!repository) as Repository[];
+      .map((editor) => this.getRepository(editor.document.uri))
+      .filter((repository) => !!repository) as Repository[];
 
     const activeRepositories = new Set<Repository>(activeRepositoriesList);
     const openRepositoriesToDispose = removed
-      .map(folder => this.getOpenRepository(folder.uri))
-      .filter(r => !!r)
-      .filter(r => !activeRepositories.has(r!.repository))
+      .map((folder) => this.getOpenRepository(folder.uri))
+      .filter((r) => !!r)
+      .filter((r) => !activeRepositories.has(r!.repository))
       .filter(
-        r =>
-          !(workspace.workspaceFolders || []).some(f =>
-            isParent(f.uri.fsPath, r!.repository.root)
-          )
+        (r) =>
+          !(workspace.workspaceFolders || []).some((f) =>
+            isParent(f.uri.fsPath, r!.repository.root),
+          ),
       ) as OpenRepository[];
 
-    possibleRepositoryFolders.forEach(p =>
-      this.tryOpenRepository(p.uri.fsPath)
+    possibleRepositoryFolders.forEach((p) =>
+      this.tryOpenRepository(p.uri.fsPath),
     );
-    openRepositoriesToDispose.forEach(r => r.dispose());
+    openRepositoriesToDispose.forEach((r) => r.dispose());
   }
 
   private onDidChangeVisibleTextEditors(editors: readonly TextEditor[]): void {
-    editors.forEach(editor => {
+    editors.forEach((editor) => {
       const uri = editor.document.uri;
 
       if (uri.scheme !== 'file') {
@@ -343,15 +341,16 @@ export class Model implements Disposable {
   private open(repository: Repository): void {
     const onDidDisappearRepository = filterEvent(
       repository.onDidChangeState,
-      state => state === RepositoryState.Disposed
+      (state) => state === RepositoryState.Disposed,
     );
     const disappearListener = onDidDisappearRepository(() => dispose());
-    const changeListener = repository.onDidChangeRepository(uri =>
-      this._onDidChangeRepository.fire({ repository, uri })
+    const changeListener = repository.onDidChangeRepository((uri) =>
+      this._onDidChangeRepository.fire({ repository, uri }),
     );
-    const originalResourceChangeListener = repository.onDidChangeOriginalResource(
-      uri => this._onDidChangeOriginalResource.fire({ repository, uri })
-    );
+    const originalResourceChangeListener =
+      repository.onDidChangeOriginalResource((uri) =>
+        this._onDidChangeOriginalResource.fire({ repository, uri }),
+      );
 
     const dispose = () => {
       disappearListener.dispose();
@@ -360,7 +359,7 @@ export class Model implements Disposable {
       repository.dispose();
 
       this.openRepositories = this.openRepositories.filter(
-        e => e !== openRepository
+        (e) => e !== openRepository,
       );
       this._onDidCloseRepository.fire(repository);
     };
@@ -383,12 +382,12 @@ export class Model implements Disposable {
   async pickRepository(): Promise<Repository | undefined> {
     if (this.openRepositories.length === 0) {
       throw new Error(
-        localize('no repositories', 'There are no available repositories')
+        localize('no repositories', 'There are no available repositories'),
       );
     }
 
     const picks = this.openRepositories.map(
-      e => new RepositoryPick(e.repository)
+      (e) => new RepositoryPick(e.repository),
     );
     const placeHolder = localize('pick repo', 'Choose a repository');
     const pick = await window.showQuickPick(picks, { placeHolder });
@@ -397,12 +396,12 @@ export class Model implements Disposable {
   }
 
   getOpenRepositories(): Repository[] {
-    return this.openRepositories.map(r => r.repository);
+    return this.openRepositories.map((r) => r.repository);
   }
 
   getRepository(sourceControl: SourceControl): Repository | undefined;
   getRepository(
-    resourceGroup: SourceControlResourceGroup
+    resourceGroup: SourceControlResourceGroup,
   ): Repository | undefined;
   getRepository(path: string): Repository | undefined;
   getRepository(resource: Uri): Repository | undefined;
@@ -413,10 +412,10 @@ export class Model implements Disposable {
 
   private getOpenRepository(repository: Repository): OpenRepository | undefined;
   private getOpenRepository(
-    sourceControl: SourceControl
+    sourceControl: SourceControl,
   ): OpenRepository | undefined;
   private getOpenRepository(
-    resourceGroup: SourceControlResourceGroup
+    resourceGroup: SourceControlResourceGroup,
   ): OpenRepository | undefined;
   private getOpenRepository(path: string): OpenRepository | undefined;
   private getOpenRepository(resource: Uri): OpenRepository | undefined;
@@ -426,7 +425,7 @@ export class Model implements Disposable {
     }
 
     if (hint instanceof Repository) {
-      return this.openRepositories.filter(r => r.repository === hint)[0];
+      return this.openRepositories.filter((r) => r.repository === hint)[0];
     }
 
     if (typeof hint === 'string') {
@@ -439,7 +438,7 @@ export class Model implements Disposable {
       for (const liveRepository of this.openRepositories) {
         const relativePath = path.relative(
           liveRepository.repository.root,
-          resourcePath
+          resourcePath,
         );
 
         if (!/^\.\./.test(relativePath)) {

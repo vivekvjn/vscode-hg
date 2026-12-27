@@ -9,7 +9,7 @@
 import { done } from './util';
 
 function decorate(
-  decorator: (fn: Function, key: string) => Function
+  decorator: (fn: Function, key: string) => Function,
 ): Function {
   return (target: any, key: string, descriptor: any) => {
     let fnKey: string | null = null;
@@ -34,13 +34,13 @@ function decorate(
 function _memoize(fn: Function, key: string): Function {
   const memoizeKey = `$memoize$${key}`;
 
-  return function(this: Function, ...args: any[]) {
+  return function (this: Function, ...args: any[]) {
     if (!this.hasOwnProperty(memoizeKey)) {
       Object.defineProperty(this, memoizeKey, {
         configurable: false,
         enumerable: false,
         writable: false,
-        value: fn.apply(this, args)
+        value: fn.apply(this, args),
       });
     }
 
@@ -54,7 +54,7 @@ function _throttle<T>(fn: Function, key: string): Function {
   const currentKey = `$throttle$current$${key}`;
   const nextKey = `$throttle$next$${key}`;
 
-  const trigger = function(this: Function, ...args: any[]) {
+  const trigger = function (this: Function, ...args: any[]) {
     if (this[nextKey]) {
       return this[nextKey];
     }
@@ -85,7 +85,7 @@ export const throttle = decorate(_throttle);
 function _sequentialize<T>(fn: Function, key: string): Function {
   const currentKey = `__$sequence$${key}`;
 
-  return function(this: any, ...args: any[]) {
+  return function (this: any, ...args: any[]) {
     const currentPromise =
       (this[currentKey] as Promise<any>) || Promise.resolve(null);
     const run = async () => await fn.apply(this, args);
@@ -100,7 +100,7 @@ export function debounce(delay: number): Function {
   return decorate((fn, key) => {
     const timerKey = `$debounce$${key}`;
 
-    return function(this: Function, ...args: any[]) {
+    return function (this: Function, ...args: any[]) {
       clearTimeout(this[timerKey]);
       this[timerKey] = setTimeout(() => fn.apply(this, args), delay);
     };

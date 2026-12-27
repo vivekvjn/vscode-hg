@@ -23,14 +23,14 @@ export function fromHgUri(uri: Uri): { path: string; ref: string } {
 export function toHgUri(
   uri: Uri,
   ref: string,
-  replaceFileExtension = false
+  replaceFileExtension = false,
 ): Uri {
   return uri.with({
     scheme: 'hg-original',
     path: replaceFileExtension ? `${uri.path}.hg` : uri.path,
     query: JSON.stringify({
       path: uri.fsPath,
-      ref
-    })
+      ref,
+    }),
   });
 }
