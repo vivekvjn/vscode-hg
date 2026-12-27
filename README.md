@@ -130,12 +130,23 @@
 - Please report any bugs, suggestions or documentation requests via the [Github issues](https://github.com/vivekvjn/vscode-hg/issues) (_yes_, I see the irony).
 - Feel free to submit [pull requests](https://github.com/vivekvjn/vscode-hg/pulls).
 
-## Release
+## Development
 
-This starts a git-flow release branch with recommened semver and bumps version number and updates changelog
+Open the repo in VS Code and run **Dev Containers: Reopen in Container**. The container has Node, Mercurial and everything the tests need. Press <kbd>F5</kbd> to launch the extension.
 
 ```sh
-npm run release
+pnpm run lint
+pnpm run test:headless # downloads VS Code and runs the integration tests
+pnpm run package       # builds a .vsix
+```
+
+## Release
+
+All work happens on `main`. This bumps the version number, updates the changelog, commits and tags:
+
+```sh
+pnpm run release
+git push --follow-tags
 ```
 
 # Acknowledgements

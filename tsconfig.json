@@ -1,18 +1,17 @@
 {
   "compilerOptions": {
-    "module": "commonjs",
-    "target": "es6",
+    "module": "node16",
+    "target": "es2022",
+    "lib": ["es2022"],
+    "types": ["node", "mocha"],
     "outDir": "out",
-    "lib": ["es6"],
-    "sourceMap": true,
     "rootDir": "src",
+    "sourceMap": true,
     "experimentalDecorators": true,
-    //"strict": true /* enable all strict type-checking options */
-    /* Additional Checks */
-    "noImplicitAny": false
-    // "noImplicitReturns": true, /* Report error when not all code paths in function return a value. */
-    // "noFallthroughCasesInSwitch": true, /* Report errors for fallthrough cases in switch statement. */
-    // "noUnusedParameters": true,  /* Report errors on unused parameters. */
+    // Keep the pre-ES2022 class field behaviour this code was written against
+    "useDefineForClassFields": false,
+    // TypeScript 6 enables this by default; the code isn't strict-clean yet
+    "strict": false
   },
-  "exclude": ["node_modules", ".vscode-test"]
+  "include": ["src"]
 }

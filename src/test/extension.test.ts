@@ -1,19 +1,89 @@
-/*---------------------------------------------------------------------------------------------
- *  Copyright (c) Ben Crowl. All rights reserved.
- *  Original Copyright (c) Microsoft Corporation. All rights reserved.
- *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
- *--------------------------------------------------------------------------------------------*/
+import * as assert from 'assert';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { findHg } from '../main';
+import { Hg } from '../hg';
 
-// import * as assert from 'assert';
-// import * as vscode from 'vscode';
-// import * as myExtension from '../src/extension';
+const EXTENSION_ID = 'vivekvijayan.hg';
 
-// Defines a Mocha test suite to group tests of similar kind together
-// suite("Extension Tests", () => {
+suite('Extension', () => {
+  test('activates and registers its commands', async () => {
+    const extension = vscode.extensions.getExtension(EXTENSION_ID);
+    assert.ok(extension, 'extension not found');
+    await extension.activate();
 
-// 	// Defines a Mocha unit test
-// 	test("Something 1", () => {
-// 		assert.equal(-1, [1, 2, 3].indexOf(5));
-// 		assert.equal(-1, [1, 2, 3].indexOf(0));
-// 	});
-// });
+    // activate() finishes initialising in the background
+    const deadline = Date.now() + 10000;
+    let commands: string[] = [];
+    while (Date.now() < deadline && !commands.includes('hg.refresh')) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      commands = await vscode.commands.getCommands(true);
+    }
+
+    const contributed: string[] =
+      extension.packageJSON.contributes.commands.map((c) => c.command);
+    const missing = contributed.filter((c) => !commands.includes(c));
+    assert.deepStrictEqual(missing, []);
+  });
+});
+
+suite('Hg', () => {
+  let root: string;
+  let hg: Hg;
+
+  suiteSetup(async () => {
+    const outputChannel = vscode.window.createOutputChannel('Hg tests');
+    const info = await findHg(undefined, outputChannel);
+    outputChannel.dispose();
+    assert.match(info.version, /^\d+\.\d+/);
+    hg = new Hg({
+      hgPath: info.path,
+      version: info.version,
+      enableInstrumentation: false
+    });
+  });
+
+  setup(() => {
+    root = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-'))
+    );
+    execFileSync('hg', ['init', root]);
+    fs.appendFileSync(
+      path.join(root, '.hg', 'hgrc'),
+      '[ui]\nusername = Test <test@example.com>\n'
+    );
+  });
+
+  teardown(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  test('finds the repository root', async () => {
+    const nested = path.join(root, 'nested');
+    fs.mkdirSync(nested);
+    assert.strictEqual(await hg.getRepositoryRoot(nested), root);
+  });
+
+  test('adds, commits and reports status', async () => {
+    const repository = hg.open(root);
+    const file = path.join(root, 'file.txt');
+    const status = async () =>
+      (await repository.getStatus()).map((s) => [s.status, s.path]);
+
+    fs.writeFileSync(file, 'one\n');
+    assert.deepStrictEqual(await status(), [['?', 'file.txt']]);
+
+    await repository.add([file]);
+    assert.deepStrictEqual(await status(), [['A', 'file.txt']]);
+
+    await repository.commit('first commit');
+    assert.deepStrictEqual(await status(), []);
+
+    const [entry] = await repository.getLogEntries();
+    assert.strictEqual(entry.message, 'first commit');
+
+    fs.writeFileSync(file, 'two, longer\n');
+    assert.deepStrictEqual(await status(), [['M', 'file.txt']]);
+  });
+});
