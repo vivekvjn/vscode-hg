@@ -44,7 +44,7 @@ import {
   groupBy,
   partition
 } from './util';
-import { memoize, throttle, debounce } from './decorators';
+import { memoize, throttle, debounce, sequentialize } from './decorators';
 import { StatusBarCommands } from './statusbar';
 import typedConfig, { PushPullScopeOptions } from './config';
 
@@ -646,7 +646,7 @@ export class Repository implements IDisposable {
     }
   }
 
-  @throttle
+  @sequentialize
   async add(...uris: Uri[]): Promise<void> {
     let resources: Resource[];
     if (uris.length === 0) {
@@ -660,7 +660,7 @@ export class Repository implements IDisposable {
     await this.run(Operation.Add, () => this.repository.add(relativePaths));
   }
 
-  @throttle
+  @sequentialize
   async forget(...uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map(r =>
@@ -687,7 +687,7 @@ export class Repository implements IDisposable {
     return resources;
   }
 
-  @throttle
+  @sequentialize
   async stage(...resourceUris: Uri[]): Promise<void> {
     await this.run(Operation.Stage, async () => {
       let resources = this.mapResources(resourceUris);
@@ -759,7 +759,7 @@ export class Repository implements IDisposable {
     return relativePath;
   }
 
-  @throttle
+  @sequentialize
   async resolve(uris: Uri[], opts: { mark?: boolean } = {}): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map(r =>
@@ -770,7 +770,7 @@ export class Repository implements IDisposable {
     );
   }
 
-  @throttle
+  @sequentialize
   async unresolve(uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map(r =>
@@ -781,7 +781,7 @@ export class Repository implements IDisposable {
     );
   }
 
-  @throttle
+  @sequentialize
   async unstage(...uris: Uri[]): Promise<void> {
     let resources = this.mapResources(uris);
     if (resources.length === 0) {
@@ -792,7 +792,7 @@ export class Repository implements IDisposable {
     this._onDidChangeResources.fire();
   }
 
-  @throttle
+  @sequentialize
   async commit(
     message: string,
     opts: CommitOptions = Object.create(null)
@@ -820,16 +820,18 @@ export class Repository implements IDisposable {
     });
   }
 
-  async cleanOrUpdate(...resources: Uri[]) {
+  /** Discard everything. During a merge this abandons the merge. */
+  async cleanAll(): Promise<void> {
     const parents = await this.getParents();
     if (parents.length > 1) {
       return this.update('.', { discard: true });
     }
 
-    return this.clean(...resources);
+    const { resources } = this.workingDirectoryGroup;
+    return this.clean(...resources.map(r => r.resourceUri));
   }
 
-  @throttle
+  @sequentialize
   async clean(...uris: Uri[]): Promise<void> {
     let resources = this.mapResources(uris);
     await this.run(Operation.Clean, async () => {
@@ -869,7 +871,7 @@ export class Repository implements IDisposable {
     });
   }
 
-  @throttle
+  @sequentialize
   async branch(
     name: string,
     opts?: { allowBranchReuse: boolean }
@@ -882,14 +884,14 @@ export class Repository implements IDisposable {
     );
   }
 
-  @throttle
+  @sequentialize
   async update(treeish: string, opts?: { discard: boolean }): Promise<void> {
     await this.run(Operation.Update, () =>
       this.repository.update(treeish, opts)
     );
   }
 
-  @throttle
+  @sequentialize
   async rollback(
     dryRun: boolean,
     dryRunDetails?: HgRollbackDetails
@@ -951,14 +953,14 @@ export class Repository implements IDisposable {
     );
   }
 
-  @throttle
+  @sequentialize
   async setBookmark(name: string, opts: { force: boolean }): Promise<any> {
     await this.run(Operation.SetBookmark, () =>
       this.repository.bookmark(name, { force: opts.force })
     );
   }
 
-  @throttle
+  @sequentialize
   async removeBookmark(name: string): Promise<any> {
     await this.run(Operation.RemoveBookmark, () =>
       this.repository.bookmark(name, { remove: true })
@@ -1122,7 +1124,7 @@ export class Repository implements IDisposable {
     }
   }
 
-  @throttle
+  @sequentialize
   async pull(options?: PullOptions): Promise<void> {
     await this.run(Operation.Pull, async () => {
       try {
@@ -1143,49 +1145,56 @@ export class Repository implements IDisposable {
     });
   }
 
-  @throttle
+  @sequentialize
   async push(path: string | undefined, options: PushOptions): Promise<void> {
-    return await this.run(Operation.Push, async () => {
-      try {
-        this._lastPushPath = path;
-        await this.repository.push(path, options);
-      } catch (e) {
-        if (
-          e instanceof HgError &&
-          e.hgErrorCode === HgErrorCodes.DefaultRepositoryNotConfigured
-        ) {
-          const action = await interaction.warnDefaultRepositoryNotConfigured();
-          if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
-            commands.executeCommand('hg.openhgrc');
-          }
-          return;
-        } else if (
-          e instanceof HgError &&
-          e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteHead
-        ) {
-          const action = await interaction.warnPushCreatesNewHead();
-          if (action === PushCreatesNewHeadAction.Pull) {
-            commands.executeCommand('hg.pull');
-          }
-          return;
-        } else if (
-          e instanceof HgError &&
-          e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteBranches
-        ) {
-          const allow = interaction.warnPushCreatesNewBranchesAllow();
-          if (allow) {
-            return this.push(path, { ...options, allowPushNewBranches: true });
-          }
-
-          return;
-        }
-
-        throw e;
-      }
-    });
+    await this.run(Operation.Push, () => this.doPush(path, options));
   }
 
-  @throttle
+  // Calls itself to retry. It can't go through push(), which would queue the
+  // retry behind the push that is waiting for it.
+  private async doPush(
+    path: string | undefined,
+    options: PushOptions
+  ): Promise<void> {
+    try {
+      this._lastPushPath = path;
+      await this.repository.push(path, options);
+    } catch (e) {
+      if (
+        e instanceof HgError &&
+        e.hgErrorCode === HgErrorCodes.DefaultRepositoryNotConfigured
+      ) {
+        const action = await interaction.warnDefaultRepositoryNotConfigured();
+        if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
+          commands.executeCommand('hg.openhgrc');
+        }
+        return;
+      } else if (
+        e instanceof HgError &&
+        e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteHead
+      ) {
+        const action = await interaction.warnPushCreatesNewHead();
+        if (action === PushCreatesNewHeadAction.Pull) {
+          commands.executeCommand('hg.pull');
+        }
+        return;
+      } else if (
+        e instanceof HgError &&
+        e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteBranches
+      ) {
+        const allow = await interaction.warnPushCreatesNewBranchesAllow();
+        if (allow) {
+          return this.doPush(path, { ...options, allowPushNewBranches: true });
+        }
+
+        return;
+      }
+
+      throw e;
+    }
+  }
+
+  @sequentialize
   merge(revQuery): Promise<IMergeResult> {
     return this.run(Operation.Merge, async () => {
       try {
@@ -1341,12 +1350,12 @@ export class Repository implements IDisposable {
     }
   }
 
-  @throttle
+  @sequentialize
   public getParents(revision?: string): Promise<Commit[]> {
     return this.repository.getParents(revision);
   }
 
-  @throttle
+  @sequentialize
   public async getBranchNamesWithMultipleHeads(
     branch?: string
   ): Promise<string[]> {
@@ -1362,7 +1371,7 @@ export class Repository implements IDisposable {
     return multiHeadBranches;
   }
 
-  @throttle
+  @sequentialize
   public async getHashesOfNonDistinctBookmarkHeads(
     defaultOnly: boolean
   ): Promise<string[]> {
@@ -1378,7 +1387,7 @@ export class Repository implements IDisposable {
     return [];
   }
 
-  @throttle
+  @sequentialize
   public async getBookmarkNamesFromHeads(
     defaultOnly: boolean
   ): Promise<string[]> {
@@ -1391,7 +1400,7 @@ export class Repository implements IDisposable {
     );
   }
 
-  @throttle
+  @sequentialize
   public getHeads(
     options: { branch?: string; excludeSelf?: boolean } = {}
   ): Promise<Commit[]> {
@@ -1399,7 +1408,7 @@ export class Repository implements IDisposable {
     return this.repository.getHeads({ branch, excludeSelf });
   }
 
-  @throttle
+  @sequentialize
   public async getCommitDetails(revision: string): Promise<CommitDetails> {
     const commitPromise = this.getLogEntries({ revQuery: revision, limit: 1 });
     const fileStatusesPromise = this.repository.getStatus(revision);
@@ -1419,7 +1428,7 @@ export class Repository implements IDisposable {
     };
   }
 
-  @throttle
+  @sequentialize
   public getLogEntries(options: LogEntriesOptions = {}): Promise<Commit[]> {
     let filePaths: string[] | undefined = undefined;
     if (options.file) {

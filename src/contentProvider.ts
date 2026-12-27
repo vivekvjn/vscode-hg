@@ -43,7 +43,7 @@ export class HgContentProvider {
 
   constructor(private model: Model) {
     this.disposables.push(
-      model.onDidChangeRepository(this.eventuallyFireChangeEvents, this),
+      model.onDidChangeRepository(this.onDidChangeRepository, this),
       model.onDidChangeOriginalResource(this.onDidChangeOriginalResource, this),
       workspace.registerTextDocumentContentProvider('hg', this),
       workspace.registerTextDocumentContentProvider('hg-original', this)
@@ -114,11 +114,7 @@ export class HgContentProvider {
 
     this.cache[cacheKey] = cacheValue;
 
-    if (uri.scheme === 'hg-original') {
-      uri = uri.with({ scheme: 'hg', path: uri.query });
-    }
-
-    let { path, ref } = fromHgUri(uri);
+    const { path, ref } = fromHgUri(uri);
 
     try {
       return await repository.show(ref, path);
