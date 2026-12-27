@@ -19,14 +19,14 @@ import {
   mkdirp,
   asciiOnly,
   writeStringToTempFile,
-  log
+  log,
 } from './util';
 import {
   EventEmitter,
   Event,
   OutputChannel,
   workspace,
-  Disposable
+  Disposable,
 } from 'vscode';
 import * as nls from 'vscode-nls';
 import { HgCommandServer } from './hgserve';
@@ -91,7 +91,7 @@ export enum RefType {
   Branch,
   Tag,
   Bookmark,
-  Commit
+  Commit,
 }
 
 export interface Ref {
@@ -147,7 +147,7 @@ export class HgFinder {
 
   private findHgDarwin(): Promise<IHg> {
     return this.findTortoiseHgDarwin(
-      '/Applications/TortoiseHg.app/Contents/Resources'
+      '/Applications/TortoiseHg.app/Contents/Resources',
     ).then(undefined, () => this.findHgDarwinUsingWhich());
   }
 
@@ -181,9 +181,9 @@ export class HgFinder {
 
               return c({
                 path,
-                version: parseVersion(stdout.trim())
+                version: parseVersion(stdout.trim()),
               });
-            }
+            },
           );
         };
 
@@ -211,13 +211,13 @@ export class HgFinder {
   private findHgWin32(): Promise<IHg> {
     return this.findMercurialWin32(process.env['ProgramW6432'])
       .then(undefined, () =>
-        this.findMercurialWin32(process.env['ProgramFiles(x86)'])
+        this.findMercurialWin32(process.env['ProgramFiles(x86)']),
       )
       .then(undefined, () =>
-        this.findTortoiseHgWin32(process.env['ProgramW6432'])
+        this.findTortoiseHgWin32(process.env['ProgramW6432']),
       )
       .then(undefined, () =>
-        this.findTortoiseHgWin32(process.env['ProgramFiles(x86)'])
+        this.findTortoiseHgWin32(process.env['ProgramFiles(x86)']),
       )
       .then(undefined, () => this.findSpecificHg('hg'));
   }
@@ -229,12 +229,12 @@ export class HgFinder {
       const child = cp.spawn(path, ['--version']);
       child.stdout.on('data', (b: Buffer) => buffers.push(b));
       child.on('error', e);
-      child.on('exit', code => {
+      child.on('exit', (code) => {
         if (!code) {
           const output = Buffer.concat(buffers).toString('utf8');
           return c({
             path,
-            version: parseVersion(output)
+            version: parseVersion(output),
           });
         }
         return e(new Error('Not found'));
@@ -255,7 +255,7 @@ export async function exec(child: cp.ChildProcess): Promise<IExecutionResult> {
   const once = (
     ee: NodeJS.EventEmitter,
     name: string,
-    fn: (...args: any[]) => void
+    fn: (...args: any[]) => void,
   ) => {
     ee.once(name, fn);
     disposables.push(toDisposable(() => ee.removeListener(name, fn)));
@@ -264,7 +264,7 @@ export async function exec(child: cp.ChildProcess): Promise<IExecutionResult> {
   const on = (
     ee: NodeJS.EventEmitter,
     name: string,
-    fn: (...args: any[]) => void
+    fn: (...args: any[]) => void,
   ) => {
     ee.on(name, fn);
     disposables.push(toDisposable(() => ee.removeListener(name, fn)));
@@ -275,16 +275,16 @@ export async function exec(child: cp.ChildProcess): Promise<IExecutionResult> {
       once(child, 'error', e);
       once(child, 'exit', c);
     }),
-    new Promise<string>(c => {
+    new Promise<string>((c) => {
       const buffers: string[] = [];
-      on(child.stdout, 'data', b => buffers.push(b));
+      on(child.stdout, 'data', (b) => buffers.push(b));
       once(child.stdout, 'close', () => c(buffers.join('')));
     }),
-    new Promise<string>(c => {
+    new Promise<string>((c) => {
       const buffers: string[] = [];
-      on(child.stderr, 'data', b => buffers.push(b));
+      on(child.stderr, 'data', (b) => buffers.push(b));
       once(child.stderr, 'close', () => c(buffers.join('')));
-    })
+    }),
   ]);
 
   dispose(disposables);
@@ -345,10 +345,10 @@ export class HgError {
           hgErrorCode: this.hgErrorCode,
           hgCommand: this.hgCommand,
           stdout: this.stdout,
-          stderr: this.stderr
+          stderr: this.stderr,
         },
         [],
-        2
+        2,
       );
 
     if (this.error) {
@@ -388,7 +388,7 @@ export const HgErrorCodes = {
   BranchAlreadyExists: 'BranchAlreadyExists',
   NoRollbackInformationAvailable: 'NoRollbackInformationAvailable',
   UntrackedFilesDiffer: 'UntrackedFilesDiffer',
-  DefaultRepositoryNotConfigured: 'DefaultRepositoryNotConfigured'
+  DefaultRepositoryNotConfigured: 'DefaultRepositoryNotConfigured',
 };
 
 export class Hg {
@@ -413,7 +413,7 @@ export class Hg {
     workspace.onDidChangeConfiguration(
       () => this.onConfigurationChange(),
       this,
-      this.disposables
+      this.disposables,
     );
     this.onConfigurationChange();
   }
@@ -443,7 +443,7 @@ export class Hg {
     const server = await HgCommandServer.start(
       hgFolderPath,
       repositoryRoot,
-      logger
+      logger,
     );
     logger('cmdserve started\n');
     return server;
@@ -451,7 +451,7 @@ export class Hg {
 
   open(repository: string): Repository {
     if (this.useServer) {
-      this.startServer(repository).then(server => (this.server = server));
+      this.startServer(repository).then((server) => (this.server = server));
     }
     this.openRepository = new Repository(this, repository);
     return this.openRepository;
@@ -479,7 +479,7 @@ export class Hg {
   async exec(
     cwd: string,
     args: string[],
-    options: any = {}
+    options: any = {},
   ): Promise<IExecutionResult> {
     options = { cwd, ...options };
     return await this._exec(args, options);
@@ -493,7 +493,7 @@ export class Hg {
   private async runServerCommand(
     server: HgCommandServer,
     args: string[],
-    options: any = {}
+    options: any = {},
   ) {
     if (options.log !== false && !this.instrumentEnabled) {
       this.log(`hg ${args.join(' ')}\n`);
@@ -504,7 +504,7 @@ export class Hg {
 
   private async _exec(
     args: string[],
-    options: any = {}
+    options: any = {},
   ): Promise<IExecutionResult> {
     const startTimeHR = process.hrtime();
 
@@ -523,7 +523,7 @@ export class Hg {
     if (this.instrumentEnabled) {
       const durationHR = process.hrtime(startTimeHR);
       this.log(
-        `hg ${args.join(' ')}: ${Math.floor(msFromHighResTime(durationHR))}ms\n`
+        `hg ${args.join(' ')}: ${Math.floor(msFromHighResTime(durationHR))}ms\n`,
       );
     }
 
@@ -549,8 +549,8 @@ export class Hg {
           stderr: result.stderr,
           exitCode: result.exitCode,
           hgErrorCode,
-          hgCommand: args[0]
-        })
+          hgCommand: args[0],
+        }),
       );
     }
 
@@ -576,7 +576,7 @@ export class Hg {
       ...options.env,
       VSCODE_HG_COMMAND: args[0],
       LC_ALL: 'en_US',
-      LANG: 'en_US.UTF-8'
+      LANG: 'en_US.UTF-8',
     };
 
     if (!this.instrumentEnabled && options.log !== false) {
@@ -611,7 +611,10 @@ export interface CommitDetails extends Commit {
 }
 
 export class Repository {
-  constructor(private _hg: Hg, private repositoryRoot: string) {}
+  constructor(
+    private _hg: Hg,
+    private repositoryRoot: string,
+  ) {}
 
   get hg(): Hg {
     return this._hg;
@@ -638,7 +641,7 @@ export class Repository {
     scope: string,
     key: string,
     value: any,
-    options: any
+    options: any,
   ): Promise<string> {
     const args = ['config'];
 
@@ -664,8 +667,8 @@ export class Repository {
       return Promise.reject<string>(
         new HgError({
           message: 'Could not buffer object.',
-          exitCode
-        })
+          exitCode,
+        }),
       );
     }
 
@@ -732,7 +735,7 @@ export class Repository {
 
   async bookmark(
     name: string,
-    opts?: { remove?: boolean; force?: boolean }
+    opts?: { remove?: boolean; force?: boolean },
   ): Promise<void> {
     const args = ['bookmark', name];
     if (opts && opts.force) {
@@ -770,7 +773,7 @@ export class Repository {
 
   async commit(
     message: string,
-    opts: { addRemove?: boolean; fileList: string[] } = Object.create(null)
+    opts: { addRemove?: boolean; fileList: string[] } = Object.create(null),
   ): Promise<void> {
     const disposables: IDisposable[] = [];
     const args = ['commit'];
@@ -788,7 +791,7 @@ export class Repository {
     } else {
       const commitMessageFsPath = await writeStringToTempFile(
         message,
-        disposables
+        disposables,
       );
       args.push('-l', commitMessageFsPath);
     }
@@ -829,10 +832,10 @@ export class Repository {
   }
 
   async revert(paths: string[]): Promise<void> {
-    const pathsByGroup = groupBy(paths, p => path.dirname(p));
-    const groups = Object.keys(pathsByGroup).map(k => pathsByGroup[k]);
-    const tasks = groups.map(paths => () =>
-      this.run(['revert', '-C', '-r', '.'].concat(paths))
+    const pathsByGroup = groupBy(paths, (p) => path.dirname(p));
+    const groups = Object.keys(pathsByGroup).map((k) => pathsByGroup[k]);
+    const tasks = groups.map(
+      (paths) => () => this.run(['revert', '-C', '-r', '.'].concat(paths)),
     ); // -C = no-backup, -r is required during a merge
 
     for (let task of tasks) {
@@ -841,9 +844,11 @@ export class Repository {
   }
 
   async forget(paths: string[]): Promise<void> {
-    const pathsByGroup = groupBy(paths, p => path.dirname(p));
-    const groups = Object.keys(pathsByGroup).map(k => pathsByGroup[k]);
-    const tasks = groups.map(paths => () => this.run(['forget'].concat(paths)));
+    const pathsByGroup = groupBy(paths, (p) => path.dirname(p));
+    const groups = Object.keys(pathsByGroup).map((k) => pathsByGroup[k]);
+    const tasks = groups.map(
+      (paths) => () => this.run(['forget'].concat(paths)),
+    );
 
     for (let task of tasks) {
       await task();
@@ -878,12 +883,12 @@ export class Repository {
       if (!match) {
         throw new HgError({
           message: `Unexpected rollback result: ${JSON.stringify(
-            result.stdout
+            result.stdout,
           )}`,
           stdout: result.stdout,
           stderr: result.stderr,
           exitCode: result.exitCode,
-          hgCommand: 'rollback'
+          hgCommand: 'rollback',
         });
       }
 
@@ -896,7 +901,7 @@ export class Repository {
       return {
         revision: parseInt(revision),
         kind,
-        commitDetails
+        commitDetails,
       };
     } catch (error) {
       if (
@@ -913,12 +918,12 @@ export class Repository {
     try {
       return {
         message: await this.getLastCommitMessage(),
-        affectedFiles: await this.getStatus('.')
+        affectedFiles: await this.getStatus('.'),
       };
     } catch (e) {
       return {
         message: '',
-        affectedFiles: []
+        affectedFiles: [],
       };
     }
   }
@@ -978,7 +983,7 @@ export class Repository {
 
   async countIncomingOutgoingSimple(
     command: 'incoming' | 'outgoing',
-    options?: SyncOptions
+    options?: SyncOptions,
   ): Promise<number> {
     const args = [command, '-q'];
     if (options && options.branch) {
@@ -999,7 +1004,7 @@ export class Repository {
 
   async countIncomingForBookmarks(
     bookmarks: string[],
-    options?: SyncOptions
+    options?: SyncOptions,
   ): Promise<number> {
     const args = ['incoming', '-q'];
     if (options && options.branch) {
@@ -1035,7 +1040,7 @@ export class Repository {
     // count how many changesets for the interested revs
     return this.countIncomingOutgoingSimple('incoming', {
       ...options,
-      revs: hashesOfBookmarkedRevisions
+      revs: hashesOfBookmarkedRevisions,
     });
   }
 
@@ -1067,7 +1072,7 @@ export class Repository {
 
   async countOutgoingForBookmarks(
     bookmarks: string[],
-    options?: SyncOptions
+    options?: SyncOptions,
   ): Promise<number> {
     // filtered count (based on list of bookmarks)
 
@@ -1081,7 +1086,7 @@ export class Repository {
     const count = outgoingResult.stdout
       .trim()
       .split('\n')
-      .filter(line => !!line)
+      .filter((line) => !!line)
       .map((line: string): string[] => {
         const [revision, hash, tabDelimBookmarks] = line.split(':', 3);
         const bookmarks = tabDelimBookmarks
@@ -1089,9 +1094,9 @@ export class Repository {
           : [];
         return bookmarks; // <-- the bookmarks for this commit
       })
-      .filter(bookmarksForCommit => {
-        return bookmarks.some(bookmark =>
-          bookmarksForCommit.includes(bookmark)
+      .filter((bookmarksForCommit) => {
+        return bookmarks.some((bookmark) =>
+          bookmarksForCommit.includes(bookmark),
         );
       }).length;
 
@@ -1202,7 +1207,7 @@ export class Repository {
     try {
       await this.run(['merge', '-r', revQuery]);
       return {
-        unresolvedCount: 0
+        unresolvedCount: 0,
       };
     } catch (e) {
       if (
@@ -1218,7 +1223,7 @@ export class Repository {
         const match = (e.stdout || '').match(/(\d+) files unresolved/);
         if (match) {
           return {
-            unresolvedCount: parseInt(match[1])
+            unresolvedCount: parseInt(match[1]),
           };
         }
       }
@@ -1231,12 +1236,12 @@ export class Repository {
     const summaryResult = await this.run(['summary', '-q']);
     const summary = summaryResult.stdout;
     const lines = summary.trim().split('\n');
-    const parentLines = lines.filter(line => line.startsWith('parent:'));
+    const parentLines = lines.filter((line) => line.startsWith('parent:'));
     const parents = parentLines.length
       ? this.parseParentLines(parentLines)
       : [];
 
-    const commitLine = lines.filter(line => line.startsWith('commit:'))[0];
+    const commitLine = lines.filter((line) => line.startsWith('commit:'))[0];
     if (commitLine) {
       const isMerge = /\bmerge\b/.test(commitLine);
       return { isMerge, parents };
@@ -1254,7 +1259,7 @@ export class Repository {
         const [_, rev, hash] = match;
         refs.push({
           type: RefType.Commit,
-          commit: hash
+          commit: hash,
         });
       }
     }
@@ -1267,7 +1272,7 @@ export class Repository {
       '-r',
       '.',
       '-T',
-      '{desc}'
+      '{desc}',
     ]);
     return message;
   }
@@ -1324,7 +1329,7 @@ export class Repository {
 
       current = {
         status: code,
-        path: ''
+        path: '',
       };
 
       // message line: skip?
@@ -1361,7 +1366,7 @@ export class Repository {
 
   async getActiveBookmark(): Promise<Bookmark | undefined> {
     const bookmarks = await this.getBookmarks();
-    const activeBookmark = bookmarks.filter(b => b.active)[0];
+    const activeBookmark = bookmarks.filter((b) => b.active)[0];
     return activeBookmark;
   }
 
@@ -1370,7 +1375,7 @@ export class Repository {
     branch,
     filePaths,
     follow,
-    limit
+    limit,
   }: LogEntryRepositoryOptions = {}): Promise<Commit[]> {
     //                       0=rev|1=hash|2=date       |3=author       |4=brnch |5=bkmarks (\t delim)  |6=commit message
     const templateFormat = `{rev}:{node}:{date|hgdate}:{author|person}:{branch}:{join(bookmarks,'\\t')}:{sub('[\\n\\r]+',' ',desc)}\\n`;
@@ -1400,24 +1405,18 @@ export class Repository {
     const logEntries = result.stdout
       .trim()
       .split('\n')
-      .filter(line => !!line)
+      .filter((line) => !!line)
       .map((line: string): Commit | null => {
         const parts = line.split(':');
-        const [
-          revision,
-          hash,
-          hgDate,
-          author,
-          branch,
-          tabDelimBookmarks
-        ] = parts;
+        const [revision, hash, hgDate, author, branch, tabDelimBookmarks] =
+          parts;
         const message = parts.slice(6).join(':');
         const bookmarks = tabDelimBookmarks
           ? tabDelimBookmarks.split('\t')
           : [];
         const [unixDateSeconds, _] = hgDate
           .split(' ')
-          .map(part => parseFloat(part));
+          .map((part) => parseFloat(part));
         return {
           revision: parseInt(revision),
           date: new Date(unixDateSeconds * 1e3),
@@ -1425,10 +1424,10 @@ export class Repository {
           branch,
           message,
           author,
-          bookmarks
+          bookmarks,
         };
       })
-      .filter(ref => !!ref) as Commit[];
+      .filter((ref) => !!ref) as Commit[];
     return logEntries;
   }
 
@@ -1450,7 +1449,7 @@ export class Repository {
     const tagRefs = tagsResult.stdout
       .trim()
       .split('\n')
-      .filter(line => !!line)
+      .filter((line) => !!line)
       .map((line: string): Ref | null => {
         let match = line.match(/^(.*?)\s+(\d+):([A-Fa-f0-9]+)$/);
         if (match) {
@@ -1458,7 +1457,7 @@ export class Repository {
         }
         return null;
       })
-      .filter(ref => !!ref) as Ref[];
+      .filter((ref) => !!ref) as Ref[];
 
     return tagRefs;
   }
@@ -1468,17 +1467,17 @@ export class Repository {
     const branchRefs = branchesResult.stdout
       .trim()
       .split('\n')
-      .filter(line => !!line)
+      .filter((line) => !!line)
       .map((line: string): Ref | null => {
         let match = line.match(
-          /^(.*?)\s+(\d+):([A-Fa-f0-9]+)(\s+\(inactive\))?$/
+          /^(.*?)\s+(\d+):([A-Fa-f0-9]+)(\s+\(inactive\))?$/,
         );
         if (match) {
           return { name: match[1], commit: match[3], type: RefType.Branch };
         }
         return null;
       })
-      .filter(ref => !!ref) as Ref[];
+      .filter((ref) => !!ref) as Ref[];
 
     return branchRefs;
   }
@@ -1487,7 +1486,7 @@ export class Repository {
     const bookmarksResult = await this.run(['bookmarks']);
     const bookmarkRefs = bookmarksResult.stdout
       .split('\n')
-      .filter(line => !!line)
+      .filter((line) => !!line)
       .map((line: string): Bookmark | null => {
         let match = line.match(/^.(.).(.*?)\s+(\d+):([A-Fa-f0-9]+)$/);
         if (match) {
@@ -1495,12 +1494,12 @@ export class Repository {
             name: match[2],
             commit: match[4],
             type: RefType.Bookmark,
-            active: match[1] === '*'
+            active: match[1] === '*',
           };
         }
         return null;
       })
-      .filter(ref => !!ref) as Bookmark[];
+      .filter((ref) => !!ref) as Bookmark[];
 
     return bookmarkRefs;
   }
@@ -1510,7 +1509,7 @@ export class Repository {
     const trimmedOutput = pathsResult.stdout.trim();
     const paths = trimmedOutput
       .split('\n')
-      .filter(line => !!line)
+      .filter((line) => !!line)
       .map((line: string): Path | null => {
         let match = line.match(/^(\S+)\s*=\s*(.*)$/);
         if (match) {
@@ -1518,7 +1517,7 @@ export class Repository {
         }
         return null;
       })
-      .filter(ref => !!ref) as Path[];
+      .filter((ref) => !!ref) as Path[];
 
     return paths;
   }

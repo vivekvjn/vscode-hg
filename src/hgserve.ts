@@ -20,7 +20,7 @@ export function defer<T>(): Deferred<T> {
 }
 
 const defaults = {
-  hgOpts: ['serve', '--cmdserver', 'pipe']
+  hgOpts: ['serve', '--cmdserver', 'pipe'],
 };
 
 export interface IExecutionResult {
@@ -46,7 +46,10 @@ export class HgCommandServer {
   private stopWhenQueueEmpty: boolean;
   private channelProcessor: ChannelProcessor;
 
-  private constructor(config = {}, private logger: (text: string) => void) {
+  private constructor(
+    config = {},
+    private logger: (text: string) => void,
+  ) {
     // super();
     this.config = { ...defaults, ...config };
     this.commandQueue = [];
@@ -57,7 +60,7 @@ export class HgCommandServer {
   public static async start(
     hgPath: string,
     repository: string,
-    logger: (text: string) => void
+    logger: (text: string) => void,
   ): Promise<HgCommandServer> {
     const config = {
       hgOpts: [
@@ -67,8 +70,8 @@ export class HgCommandServer {
         '--cmdserver',
         'pipe',
         '--cwd',
-        repository
-      ]
+        repository,
+      ],
     };
     const commandServer = new HgCommandServer(config, logger);
     return await commandServer.start(hgPath);
@@ -87,7 +90,7 @@ export class HgCommandServer {
 
     this.channelProcessor = new ChannelProcessor(
       this.encoding,
-      lineInputHandler
+      lineInputHandler,
     );
     this.attachListeners();
     return this;
@@ -131,7 +134,7 @@ export class HgCommandServer {
       const command: PipelineCommand = {
         cmd,
         args,
-        result: defer<IExecutionResult>()
+        result: defer<IExecutionResult>(),
       };
       this.commandQueue.push(command);
       serverSendCommand(this.serverProcess, this.encoding, cmd, args);
@@ -159,9 +162,8 @@ export class HgCommandServer {
         const chan = await stream.readChar();
         const length = await stream.readInt();
         const body = await stream.readString(length, 'ascii');
-        const { capabilities, encoding } = this.parseCapabilitiesAndEncoding(
-          body
-        );
+        const { capabilities, encoding } =
+          this.parseCapabilitiesAndEncoding(body);
         this.capabilities = capabilities;
         this.encoding = encoding as BufferEncoding;
 
@@ -173,13 +175,13 @@ export class HgCommandServer {
 
         c(cp);
       });
-      cp.stderr.on('data', data => {
+      cp.stderr.on('data', (data) => {
         if (this.starting) {
           return e(data);
         }
         return this.handleServerError(data);
       });
-      cp.on('exit', code => {
+      cp.on('exit', (code) => {
         if (cp) {
           cp.removeAllListeners('exit');
         }
@@ -192,7 +194,7 @@ export class HgCommandServer {
     processEnv = { HGENCODING: 'UTF-8', ...process.env };
     spawnOpts = {
       env: processEnv,
-      cwd: path || process.cwd()
+      cwd: path || process.cwd(),
     };
     return spawn('hg', this.config.hgOpts, spawnOpts);
   }
@@ -211,7 +213,7 @@ export class HgCommandServer {
     const [_, caps, encoding] = matches;
     return {
       capabilities: caps.split(' '),
-      encoding: encoding
+      encoding: encoding,
     };
   }
 
@@ -231,7 +233,7 @@ export class HgCommandServer {
       return;
     }
 
-    serverProcess.on('exit', code => {
+    serverProcess.on('exit', (code) => {
       this.logger(`hg command server was closed unexpectedly: ${code}\n`);
       this.stop(true);
       this.start(this.hgPath);
@@ -241,7 +243,7 @@ export class HgCommandServer {
       this.channelProcessor.consume(data);
     });
 
-    this.channelProcessor.event(result => {
+    this.channelProcessor.event((result) => {
       const command = this.dequeueCommand();
       if (command) {
         command.result.resolve(result);
@@ -263,7 +265,7 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
 
   constructor(
     private encoding: BufferEncoding,
-    private lineInputHandler: (body: string, limit: number) => Promise<void>
+    private lineInputHandler: (body: string, limit: number) => Promise<void>,
   ) {
     super();
     this.input = new StreamReader();
@@ -316,7 +318,7 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
         const result = <IExecutionResult>{
           stdout,
           stderr,
-          exitCode: this.exitCode
+          exitCode: this.exitCode,
         };
 
         this.reset();
@@ -346,7 +348,7 @@ class StreamReader {
   public write(data: Buffer) {
     this.buffers.push({
       data: data,
-      size: data.byteLength
+      size: data.byteLength,
     });
     if (this.currentRead) {
       this.continueRead();
@@ -363,7 +365,10 @@ class StreamReader {
     return buffer.readUInt32BE(0);
   }
 
-  public async readString(length: number, encoding: BufferEncoding): Promise<string> {
+  public async readString(
+    length: number,
+    encoding: BufferEncoding,
+  ): Promise<string> {
     const buffer = await this.readBuffer(length);
     return buffer.toString(encoding);
   }
@@ -372,7 +377,7 @@ class StreamReader {
     this.currentRead = {
       remainingBytes: length,
       chunks: [],
-      result: defer<Buffer>()
+      result: defer<Buffer>(),
     };
     return this.continueRead();
   }
@@ -410,7 +415,7 @@ async function serverSendCommand(
   server: ChildProcess,
   encoding: BufferEncoding,
   cmd: string,
-  args: string[] = []
+  args: string[] = [],
 ) {
   if (!server) {
     throw new Error('Must start the command server before issuing commands');
@@ -430,7 +435,7 @@ async function serverSendCommand(
 async function serverSendLineInput(
   server: ChildProcess,
   encoding: string,
-  text: string
+  text: string,
 ) {
   if (!server) {
     throw new Error('Must start the command server before issuing commands');
@@ -446,7 +451,7 @@ async function serverSendLineInput(
 
 function writeBufferToStdIn(
   server: ChildProcess,
-  buffer: Buffer
+  buffer: Buffer,
 ): Promise<any> {
   return new Promise((c, e) => server.stdin.write(buffer, c));
 }

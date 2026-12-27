@@ -10,7 +10,7 @@ import {
   Disposable,
   Event,
   EventEmitter,
-  window
+  window,
 } from 'vscode';
 import { debounce, throttle } from './decorators';
 import { Model, ModelChangeEvent, OriginalResourceChangeEvent } from './model';
@@ -46,7 +46,7 @@ export class HgContentProvider {
       model.onDidChangeRepository(this.onDidChangeRepository, this),
       model.onDidChangeOriginalResource(this.onDidChangeOriginalResource, this),
       workspace.registerTextDocumentContentProvider('hg', this),
-      workspace.registerTextDocumentContentProvider('hg-original', this)
+      workspace.registerTextDocumentContentProvider('hg-original', this),
     );
 
     setInterval(() => this.cleanup(), FIVE_MINUTES);
@@ -58,7 +58,7 @@ export class HgContentProvider {
   }
 
   private onDidChangeOriginalResource({
-    uri
+    uri,
   }: OriginalResourceChangeEvent): void {
     if (uri.scheme !== 'file') {
       return;
@@ -77,12 +77,12 @@ export class HgContentProvider {
     if (!window.state.focused) {
       const onDidFocusWindow = filterEvent(
         window.onDidChangeWindowState,
-        e => e.focused
+        (e) => e.focused,
       );
       await eventToPromise(onDidFocusWindow);
     }
 
-    Object.keys(this.cache).forEach(key => {
+    Object.keys(this.cache).forEach((key) => {
       const uri = this.cache[key].uri;
       const fsPath = uri.fsPath;
 
@@ -129,10 +129,10 @@ export class HgContentProvider {
     const now = new Date().getTime();
     const cache = Object.create(null);
 
-    Object.keys(this.cache).forEach(key => {
+    Object.keys(this.cache).forEach((key) => {
       const row = this.cache[key];
       const isOpen = window.visibleTextEditors.some(
-        e => e.document.uri.fsPath === row.uri.fsPath
+        (e) => e.document.uri.fsPath === row.uri.fsPath,
       );
 
       if (isOpen || now - row.timestamp < THREE_MINUTES) {
@@ -144,6 +144,6 @@ export class HgContentProvider {
   }
 
   dispose(): void {
-    this.disposables.forEach(d => d.dispose());
+    this.disposables.forEach((d) => d.dispose());
   }
 }

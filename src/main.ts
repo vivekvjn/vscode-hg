@@ -13,7 +13,7 @@ import {
   Disposable,
   commands,
   Uri,
-  OutputChannel
+  OutputChannel,
 } from 'vscode';
 import { HgFinder, Hg, IHg, HgFindAttemptLogger } from './hg';
 import { Model } from './model';
@@ -23,16 +23,16 @@ import * as nls from 'vscode-nls';
 import typedConfig from './config';
 
 const localize = nls.config(
-  process.env.VSCODE_NLS_CONFIG as nls.Options | undefined
+  process.env.VSCODE_NLS_CONFIG as nls.Options | undefined,
 )();
 
 async function init(
   context: ExtensionContext,
-  disposables: Disposable[]
+  disposables: Disposable[],
 ): Promise<void> {
-  const { name, version, aiKey } = require(context.asAbsolutePath(
-    './package.json'
-  )) as { name: string; version: string; aiKey: string };
+  const { name, version, aiKey } = require(
+    context.asAbsolutePath('./package.json'),
+  ) as { name: string; version: string; aiKey: string };
 
   const outputChannel = window.createOutputChannel('Hg');
   disposables.push(outputChannel);
@@ -44,7 +44,7 @@ async function init(
   const hg = new Hg({
     hgPath: info.path,
     version: info.version,
-    enableInstrumentation
+    enableInstrumentation,
   });
   const model = new Model(hg);
   disposables.push(model);
@@ -53,7 +53,7 @@ async function init(
     commands.executeCommand(
       'setContext',
       'hgOpenRepositoryCount',
-      model.repositories.length
+      model.repositories.length,
     );
   model.onDidOpenRepository(onRepository, null, disposables);
   model.onDidCloseRepository(onRepository, null, disposables);
@@ -66,13 +66,13 @@ async function init(
   }
 
   outputChannel.appendLine(
-    localize('using hg', 'Using hg {0} from {1}', info.version, info.path)
+    localize('using hg', 'Using hg {0} from {1}', info.version, info.path),
   );
-  hg.onOutput(str => outputChannel.append(str), null, disposables);
+  hg.onOutput((str) => outputChannel.append(str), null, disposables);
 
   disposables.push(
     new CommandCenter(hg, model, outputChannel),
-    new HgContentProvider(model)
+    new HgContentProvider(model),
   );
 
   await checkHgVersion(info);
@@ -80,11 +80,11 @@ async function init(
 
 export async function findHg(
   pathHint: string | undefined,
-  outputChannel: OutputChannel
+  outputChannel: OutputChannel,
 ): Promise<IHg> {
   const logger = {
     attempts: <string[]>[],
-    log: (path: string) => logger.attempts.push(path)
+    log: (path: string) => logger.attempts.push(path),
   };
 
   try {
@@ -92,8 +92,8 @@ export async function findHg(
     return await finder.find(pathHint);
   } catch (e) {
     outputChannel.appendLine('Could not find hg, tried:');
-    logger.attempts.forEach(attempt =>
-      outputChannel.appendLine(` - ${attempt}`)
+    logger.attempts.forEach((attempt) =>
+      outputChannel.appendLine(` - ${attempt}`),
     );
     throw e;
   }
@@ -102,10 +102,10 @@ export async function findHg(
 export function activate(context: ExtensionContext) {
   const disposables: Disposable[] = [];
   context.subscriptions.push(
-    new Disposable(() => Disposable.from(...disposables).dispose())
+    new Disposable(() => Disposable.from(...disposables).dispose()),
   );
 
-  init(context, disposables).catch(err => console.error(err));
+  init(context, disposables).catch((err) => console.error(err));
 }
 
 async function checkHgVersion(info: IHg): Promise<void> {
@@ -115,15 +115,15 @@ async function checkHgVersion(info: IHg): Promise<void> {
       localize(
         'hg20',
         'You seem to have hg {0} installed. Code works best with hg >= 2',
-        info.version
+        info.version,
       ),
-      update
+      update,
     );
 
     if (choice === update) {
       commands.executeCommand(
         'vscode.open',
-        Uri.parse('https://mercurial-scm.org/')
+        Uri.parse('https://mercurial-scm.org/'),
       );
     }
   }
