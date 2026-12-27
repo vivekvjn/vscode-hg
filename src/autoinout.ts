@@ -14,7 +14,7 @@ import { Repository, Operation, Operations } from './repository';
 export const enum AutoInOutStatuses {
   Disabled,
   Enabled,
-  Error
+  Error,
 }
 
 export interface AutoInOutState {
@@ -23,7 +23,7 @@ export interface AutoInOutState {
   readonly error?: string;
 }
 
-const STARTUP_DELAY = 3 * 1000 /* three seconds */;
+const STARTUP_DELAY = 3 * 1000; /* three seconds */
 const OPS_AFFECTING_IN_OUT =
   Operation.Commit |
   Operation.Rollback |
@@ -41,17 +41,17 @@ export class AutoIncomingOutgoing {
     workspace.onDidChangeConfiguration(
       this.onConfiguration,
       this,
-      this.disposables
+      this.disposables,
     );
     this.repository.onDidChangeHgrc(
       this.onConfiguration,
       this,
-      this.disposables
+      this.disposables,
     );
     this.repository.onDidRunOperation(
       this.onDidRunOperation,
       this,
-      this.disposables
+      this.disposables,
     );
     this.onConfiguration();
   }
@@ -59,12 +59,12 @@ export class AutoIncomingOutgoing {
   private onConfiguration(): void {
     if (typedConfig.autoInOut) {
       this.repository.changeAutoInoutState({
-        status: AutoInOutStatuses.Enabled
+        status: AutoInOutStatuses.Enabled,
       });
       this.enable();
     } else {
       this.repository.changeAutoInoutState({
-        status: AutoInOutStatuses.Disabled
+        status: AutoInOutStatuses.Disabled,
       });
       this.disable();
     }
@@ -78,7 +78,7 @@ export class AutoIncomingOutgoing {
     setTimeout(() => this.refresh(), STARTUP_DELAY); // delay to let 'status' run first
     this.timer = setInterval(
       () => this.refresh(),
-      typedConfig.autoInOutIntervalMillis
+      typedConfig.autoInOutIntervalMillis,
     );
   }
 
@@ -135,7 +135,7 @@ export class AutoIncomingOutgoing {
           const outgoing = -this.repository.syncCounts.outgoing;
           this.repository.countIncomingOutgoingAfterDelay({
             incoming,
-            outgoing
+            outgoing,
           });
         }
 
@@ -147,7 +147,7 @@ export class AutoIncomingOutgoing {
   @throttle
   private async refresh(): Promise<void> {
     const nextCheckTime = new Date(
-      Date.now() + typedConfig.autoInOutIntervalMillis
+      Date.now() + typedConfig.autoInOutIntervalMillis,
     );
     this.repository.changeAutoInoutState({ nextCheckTime });
 
@@ -167,6 +167,6 @@ export class AutoIncomingOutgoing {
 
   dispose(): void {
     this.disable();
-    this.disposables.forEach(d => d.dispose());
+    this.disposables.forEach((d) => d.dispose());
   }
 }

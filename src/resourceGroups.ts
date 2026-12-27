@@ -26,27 +26,27 @@ export interface IStatusGroups {
 export type ResourceGroupId = keyof IStatusGroups;
 
 export function createEmptyStatusGroups(
-  scm: SourceControl
+  scm: SourceControl,
 ): [IStatusGroups, SourceControlResourceGroup[]] {
   const conflictGroup = scm.createResourceGroup(
     ConflictGroup.ID,
-    localize('merge conflicts', 'Unresolved Conflicts')
+    localize('merge conflicts', 'Unresolved Conflicts'),
   );
   const stagingGroup = scm.createResourceGroup(
     StagingGroup.ID,
-    localize('staged changes', 'Staged Changes')
+    localize('staged changes', 'Staged Changes'),
   );
   const mergeGroup = scm.createResourceGroup(
     MergeGroup.ID,
-    localize('merged changes', 'Merged Changes')
+    localize('merged changes', 'Merged Changes'),
   );
   const workingGroup = scm.createResourceGroup(
     WorkingDirectoryGroup.ID,
-    localize('changes', 'Changes')
+    localize('changes', 'Changes'),
   );
   const untrackedGroup = scm.createResourceGroup(
     UntrackedGroup.ID,
-    localize('untracked files', 'Untracked Files')
+    localize('untracked files', 'Untracked Files'),
   );
 
   return [
@@ -55,9 +55,9 @@ export function createEmptyStatusGroups(
       staging: new StagingGroup(stagingGroup, []),
       merge: new MergeGroup(mergeGroup, []),
       working: new WorkingDirectoryGroup(workingGroup, []),
-      untracked: new UntrackedGroup(untrackedGroup, [])
+      untracked: new UntrackedGroup(untrackedGroup, []),
     },
-    [conflictGroup, stagingGroup, mergeGroup, workingGroup, untrackedGroup]
+    [conflictGroup, stagingGroup, mergeGroup, workingGroup, untrackedGroup],
   ];
 }
 
@@ -86,7 +86,7 @@ export class ResourceGroup {
 
   constructor(
     private readonly _resourceGroup: SourceControlResourceGroup,
-    private _resources: Resource[]
+    private _resources: Resource[],
   ) {
     _resourceGroup.resourceStates = _resources;
     _resourceGroup.hideWhenEmpty = true;
@@ -96,7 +96,7 @@ export class ResourceGroup {
 
   private static indexResources(resources: Resource[]): Map<string, Resource> {
     const index = new Map<string, Resource>();
-    resources.forEach(r => index.set(r.resourceUri.toString(), r));
+    resources.forEach((r) => index.set(r.resourceUri.toString(), r));
     return index;
   }
 
@@ -115,11 +115,11 @@ export class ResourceGroup {
 
   intersect(resources: Resource[]): this {
     const newUniqueResources = resources
-      .filter(r => !this.includes(r))
-      .map(r => new Resource(this, r.resourceUri, r.status, r.mergeStatus));
+      .filter((r) => !this.includes(r))
+      .map((r) => new Resource(this, r.resourceUri, r.status, r.mergeStatus));
     const intersectionResources: Resource[] = [
       ...this.resources,
-      ...newUniqueResources
+      ...newUniqueResources,
     ];
     return this.newResourceGroup(intersectionResources);
   }
@@ -127,7 +127,7 @@ export class ResourceGroup {
   except(resources: Resource[]): this {
     const excludeIndex = ResourceGroup.indexResources(resources);
     const remainingResources = this.resources.filter(
-      r => !excludeIndex.has(r.resourceUri.toString())
+      (r) => !excludeIndex.has(r.resourceUri.toString()),
     );
     return this.newResourceGroup(remainingResources);
   }
@@ -163,7 +163,7 @@ export function groupStatuses({
   statusGroups: { conflict, staging, merge, working, untracked },
   fileStatuses,
   repoStatus,
-  resolveStatuses
+  resolveStatuses,
 }: IGroupStatusesParams): IStatusGroups {
   const workingDirectoryResources: Resource[] = [];
   const stagingResources: Resource[] = [];
@@ -175,7 +175,7 @@ export function groupStatuses({
     uriString: string,
     rawStatus: string,
     mergeStatus: MergeStatus,
-    renamed: boolean
+    renamed: boolean,
   ): [Resource[], ResourceGroup, Status] => {
     let status: Status;
     switch (rawStatus) {
@@ -216,7 +216,7 @@ export function groupStatuses({
     }
 
     const isStaged = staging.resources.some(
-      resource => resource.resourceUri.toString() === uriString
+      (resource) => resource.resourceUri.toString() === uriString,
     );
     const targetResources: Resource[] = isStaged
       ? stagingResources
@@ -236,7 +236,7 @@ export function groupStatuses({
       : undefined;
     const resolveFile =
       resolveStatuses &&
-      resolveStatuses.filter(res => res.path === raw.path)[0];
+      resolveStatuses.filter((res) => res.path === raw.path)[0];
     const mergeStatus = resolveFile
       ? toMergeStatus(resolveFile.status)
       : MergeStatus.NONE;
@@ -244,7 +244,7 @@ export function groupStatuses({
       uriString,
       raw.status,
       mergeStatus,
-      !!raw.rename
+      !!raw.rename,
     );
     resources.push(new Resource(group, uri, status, mergeStatus, renameUri));
   }
@@ -264,7 +264,7 @@ export function groupStatuses({
         uriString,
         inferredStatus,
         mergeStatus,
-        !!raw.rename
+        !!raw.rename,
       );
       resources.push(new Resource(group, uri, status, mergeStatus));
     }
@@ -276,9 +276,9 @@ export function groupStatuses({
     staging: new StagingGroup(staging.resourceGroup, stagingResources),
     working: new WorkingDirectoryGroup(
       working.resourceGroup,
-      workingDirectoryResources
+      workingDirectoryResources,
     ),
-    untracked: new UntrackedGroup(untracked.resourceGroup, untrackedResources)
+    untracked: new UntrackedGroup(untracked.resourceGroup, untrackedResources),
   };
 }
 

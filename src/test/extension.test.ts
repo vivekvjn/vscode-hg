@@ -42,18 +42,18 @@ suite('Hg', () => {
     hg = new Hg({
       hgPath: info.path,
       version: info.version,
-      enableInstrumentation: false
+      enableInstrumentation: false,
     });
   });
 
   setup(() => {
     root = fs.realpathSync(
-      fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-'))
+      fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-')),
     );
     execFileSync('hg', ['init', root]);
     fs.appendFileSync(
       path.join(root, '.hg', 'hgrc'),
-      '[ui]\nusername = Test <test@example.com>\n'
+      '[ui]\nusername = Test <test@example.com>\n',
     );
   });
 

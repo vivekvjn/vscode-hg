@@ -15,7 +15,7 @@ import {
   workspace,
   WorkspaceEdit,
   ThemeColor,
-  commands
+  commands,
 } from 'vscode';
 import {
   Repository as BaseRepository,
@@ -32,7 +32,7 @@ import {
   IMergeResult,
   CommitDetails,
   LogEntryRepositoryOptions,
-  HgRollbackDetails
+  HgRollbackDetails,
 } from './hg';
 import {
   anyEvent,
@@ -42,7 +42,7 @@ import {
   IDisposable,
   delay,
   groupBy,
-  partition
+  partition,
 } from './util';
 import { memoize, throttle, debounce, sequentialize } from './decorators';
 import { StatusBarCommands } from './statusbar';
@@ -61,30 +61,26 @@ import {
   MergeGroup,
   IStatusGroups,
   groupStatuses,
-  IGroupStatusesParams
+  IGroupStatusesParams,
 } from './resourceGroups';
 import { Path } from './hg';
 import {
   AutoInOutState,
   AutoInOutStatuses,
-  AutoIncomingOutgoing
+  AutoIncomingOutgoing,
 } from './autoinout';
 import {
   DefaultRepoNotConfiguredAction,
   interaction,
-  PushCreatesNewHeadAction
+  PushCreatesNewHeadAction,
 } from './interaction';
 import { exists } from 'fs';
 import { toHgUri } from './uri';
 
-const timeout = (millis: number) => new Promise(c => setTimeout(c, millis));
+const timeout = (millis: number) => new Promise((c) => setTimeout(c, millis));
 
 const localize = nls.loadMessageBundle();
-const iconsRootPath = path.join(
-  path.dirname(__dirname),
-  'resources',
-  'icons'
-);
+const iconsRootPath = path.join(path.dirname(__dirname), 'resources', 'icons');
 
 type BadgeOptions = 'off' | 'all' | 'tracked';
 
@@ -101,7 +97,7 @@ export interface LogEntriesOptions {
 
 export enum RepositoryState {
   Idle,
-  Disposed
+  Disposed,
 }
 
 export enum Status {
@@ -112,13 +108,13 @@ export enum Status {
   IGNORED,
   MISSING,
   RENAMED,
-  CLEAN
+  CLEAN,
 }
 
 export enum MergeStatus {
   NONE,
   UNRESOLVED,
-  RESOLVED
+  RESOLVED,
 }
 
 export class Resource implements SourceControlResourceState {
@@ -127,7 +123,7 @@ export class Resource implements SourceControlResourceState {
     return {
       command: 'hg.openResource',
       title: localize('open', 'Open'),
-      arguments: [this]
+      arguments: [this],
     };
   }
 
@@ -165,7 +161,7 @@ export class Resource implements SourceControlResourceState {
       }
 
       throw new Error(
-        `Renamed resource with unexpected status: ${this._status}`
+        `Renamed resource with unexpected status: ${this._status}`,
       );
     }
     return this._resourceUri;
@@ -191,7 +187,7 @@ export class Resource implements SourceControlResourceState {
       Untracked: getIconUri('status-untracked', 'light'),
       Ignored: getIconUri('status-ignored', 'light'),
       Conflict: getIconUri('status-conflict', 'light'),
-      Clean: getIconUri('status-clean', 'light')
+      Clean: getIconUri('status-clean', 'light'),
     },
     dark: {
       Modified: getIconUri('status-modified', 'dark'),
@@ -203,8 +199,8 @@ export class Resource implements SourceControlResourceState {
       Untracked: getIconUri('status-untracked', 'dark'),
       Ignored: getIconUri('status-ignored', 'dark'),
       Conflict: getIconUri('status-conflict', 'dark'),
-      Clean: getIconUri('status-clean', 'dark')
-    }
+      Clean: getIconUri('status-clean', 'dark'),
+    },
   };
 
   private getIconPath(theme: string): Uri | undefined {
@@ -259,7 +255,7 @@ export class Resource implements SourceControlResourceState {
     private _resourceUri: Uri,
     private _status: Status,
     private _mergeStatus: MergeStatus,
-    private _renameResourceUri?: Uri
+    private _renameResourceUri?: Uri,
   ) {}
 }
 
@@ -289,7 +285,7 @@ export const enum Operation {
   Merge = 1 << 21,
   AddRemove = 1 << 22,
   SetBookmark = 1 << 23,
-  RemoveBookmark = 1 << 24
+  RemoveBookmark = 1 << 24,
 }
 
 function isReadOnly(operation: Operation): boolean {
@@ -333,7 +329,7 @@ export const enum CommitScope {
   ALL,
   ALL_WITH_ADD_REMOVE,
   STAGED_CHANGES,
-  CHANGES
+  CHANGES,
 }
 
 export interface CommitOptions {
@@ -342,22 +338,22 @@ export interface CommitOptions {
 
 export class Repository implements IDisposable {
   private _onDidChangeRepository = new EventEmitter<Uri>();
-  readonly onDidChangeRepository: Event<Uri> = this._onDidChangeRepository
-    .event;
+  readonly onDidChangeRepository: Event<Uri> =
+    this._onDidChangeRepository.event;
 
   private _onDidChangeHgrc = new EventEmitter<void>();
   readonly onDidChangeHgrc: Event<void> = this._onDidChangeHgrc.event;
 
   private _onDidChangeState = new EventEmitter<RepositoryState>();
-  readonly onDidChangeState: Event<RepositoryState> = this._onDidChangeState
-    .event;
+  readonly onDidChangeState: Event<RepositoryState> =
+    this._onDidChangeState.event;
 
   private _onDidChangeStatus = new EventEmitter<void>();
   readonly onDidChangeStatus: Event<void> = this._onDidChangeStatus.event;
 
   private _onDidChangeInOutState = new EventEmitter<void>();
-  readonly onDidChangeInOutState: Event<void> = this._onDidChangeInOutState
-    .event;
+  readonly onDidChangeInOutState: Event<void> =
+    this._onDidChangeInOutState.event;
 
   private _onDidChangeResources = new EventEmitter<void>();
   readonly onDidChangeResources: Event<void> = this._onDidChangeResources.event;
@@ -367,13 +363,13 @@ export class Repository implements IDisposable {
     return anyEvent<any>(
       this.onDidChangeState,
       this.onDidChangeResources,
-      this.onDidChangeInOutState
+      this.onDidChangeInOutState,
     );
   }
 
   private _onDidChangeOriginalResource = new EventEmitter<Uri>();
-  readonly onDidChangeOriginalResource: Event<Uri> = this
-    ._onDidChangeOriginalResource.event;
+  readonly onDidChangeOriginalResource: Event<Uri> =
+    this._onDidChangeOriginalResource.event;
 
   private _onRunOperation = new EventEmitter<Operation>();
   readonly onRunOperation: Event<Operation> = this._onRunOperation.event;
@@ -391,7 +387,7 @@ export class Repository implements IDisposable {
   get onDidChangeOperations(): Event<void> {
     return anyEvent(
       this.onRunOperation as Event<any>,
-      this.onDidRunOperation as Event<any>
+      this.onDidRunOperation as Event<any>,
     );
   }
 
@@ -453,7 +449,7 @@ export class Repository implements IDisposable {
   }
 
   private _autoInOutState: AutoInOutState = {
-    status: AutoInOutStatuses.Disabled
+    status: AutoInOutStatuses.Disabled,
   };
   get autoInOutState() {
     return this._autoInOutState;
@@ -462,7 +458,7 @@ export class Repository implements IDisposable {
   public changeAutoInoutState(state: Partial<AutoInOutState>) {
     this._autoInOutState = {
       ...this._autoInOutState,
-      ...state
+      ...state,
     };
     this._onDidChangeInOutState.fire();
   }
@@ -476,9 +472,9 @@ export class Repository implements IDisposable {
       this.workingDirectoryGroup,
       this.mergeGroup,
       this.conflictGroup,
-      this.stagingGroup
+      this.stagingGroup,
     ];
-    return groups.every(g => g.resources.length === 0);
+    return groups.every((g) => g.resources.length === 0);
   }
 
   toUri(rawPath: string): Uri {
@@ -520,41 +516,41 @@ export class Repository implements IDisposable {
     const onWorkspaceChange = anyEvent(
       fsWatcher.onDidChange,
       fsWatcher.onDidCreate,
-      fsWatcher.onDidDelete
+      fsWatcher.onDidDelete,
     );
     const onRepositoryChange = filterEvent(
       onWorkspaceChange,
-      uri => !/^\.\./.test(path.relative(repository.root, uri.fsPath))
+      (uri) => !/^\.\./.test(path.relative(repository.root, uri.fsPath)),
     );
     const onRelevantRepositoryChange = filterEvent(
       onRepositoryChange,
-      uri => !/\/\.hg\/(\w?lock.*|.*\.log([-\.]\w+)?)$/.test(uri.path)
+      (uri) => !/\/\.hg\/(\w?lock.*|.*\.log([-\.]\w+)?)$/.test(uri.path),
     );
     onRelevantRepositoryChange(this.onFSChange, this, this.disposables);
 
-    const onRelevantHgChange = filterEvent(onRelevantRepositoryChange, uri =>
-      /\/\.hg\//.test(uri.path)
+    const onRelevantHgChange = filterEvent(onRelevantRepositoryChange, (uri) =>
+      /\/\.hg\//.test(uri.path),
     );
-    const onHgrcChange = filterEvent(onRelevantHgChange, uri =>
-      /\/\.hg\/hgrc$/.test(uri.path)
+    const onHgrcChange = filterEvent(onRelevantHgChange, (uri) =>
+      /\/\.hg\/hgrc$/.test(uri.path),
     );
     onRelevantHgChange(
       this._onDidChangeRepository.fire,
       this._onDidChangeRepository,
-      this.disposables
+      this.disposables,
     );
     onHgrcChange(this.onHgrcChange, this, this.disposables);
 
     this._sourceControl = scm.createSourceControl(
       'hg',
       'Hg',
-      Uri.parse(repository.root)
+      Uri.parse(repository.root),
     );
     this.disposables.push(this._sourceControl);
 
     this._sourceControl.acceptInputCommand = {
       command: 'hg.commitWithInput',
-      title: localize('commit', 'Commit')
+      title: localize('commit', 'Commit'),
     };
     this._sourceControl.quickDiffProvider = this;
 
@@ -572,7 +568,7 @@ export class Repository implements IDisposable {
         this._sourceControl.statusBarCommands = statusBar.commands;
       },
       null,
-      this.disposables
+      this.disposables,
     );
     this._sourceControl.statusBarCommands = statusBar.commands;
 
@@ -628,7 +624,7 @@ export class Repository implements IDisposable {
       if (!window.state.focused) {
         const onDidFocusWindow = filterEvent(
           window.onDidChangeWindowState,
-          e => e.focused
+          (e) => e.focused,
         );
         await eventToPromise(onDidFocusWindow);
         continue;
@@ -654,8 +650,8 @@ export class Repository implements IDisposable {
     } else {
       resources = this.mapResources(uris);
     }
-    const relativePaths: string[] = resources.map(r =>
-      this.mapResourceToRepoRelativePath(r)
+    const relativePaths: string[] = resources.map((r) =>
+      this.mapResourceToRepoRelativePath(r),
     );
     await this.run(Operation.Add, () => this.repository.add(relativePaths));
   }
@@ -663,11 +659,11 @@ export class Repository implements IDisposable {
   @sequentialize
   async forget(...uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map(r =>
-      this.mapResourceToRepoRelativePath(r)
+    const relativePaths: string[] = resources.map((r) =>
+      this.mapResourceToRepoRelativePath(r),
     );
     await this.run(Operation.Forget, () =>
-      this.repository.forget(relativePaths)
+      this.repository.forget(relativePaths),
     );
   }
 
@@ -698,15 +694,15 @@ export class Repository implements IDisposable {
 
       const [missingAndAddedResources, otherResources] = partition(
         resources,
-        r => r.status === Status.MISSING || r.status === Status.ADDED
+        (r) => r.status === Status.MISSING || r.status === Status.ADDED,
       );
 
       if (missingAndAddedResources.length) {
-        const relativePaths: string[] = missingAndAddedResources.map(r =>
-          this.mapResourceToRepoRelativePath(r)
+        const relativePaths: string[] = missingAndAddedResources.map((r) =>
+          this.mapResourceToRepoRelativePath(r),
         );
         await this.run(Operation.AddRemove, () =>
-          this.repository.addRemove(relativePaths)
+          this.repository.addRemove(relativePaths),
         );
       }
 
@@ -719,7 +715,7 @@ export class Repository implements IDisposable {
   // resource --> repo-relative path
   public mapResourceToRepoRelativePath(resource: Resource): string {
     const relativePath = this.mapFileUriToRepoRelativePath(
-      resource.resourceUri
+      resource.resourceUri,
     );
     return relativePath;
   }
@@ -735,7 +731,7 @@ export class Repository implements IDisposable {
   // resource --> workspace-relative path
   public mapResourceToWorkspaceRelativePath(resource: Resource): string {
     const relativePath = this.mapFileUriToWorkspaceRelativePath(
-      resource.resourceUri
+      resource.resourceUri,
     );
     return relativePath;
   }
@@ -750,7 +746,7 @@ export class Repository implements IDisposable {
 
   // repo-relative path --> workspace-relative path
   private mapRepositoryRelativePathToWorkspaceRelativePath(
-    repoRelativeFilepath: string
+    repoRelativeFilepath: string,
   ): string {
     const fsPath = path.join(this.repository.root, repoRelativeFilepath);
     const relativePath = path
@@ -762,22 +758,22 @@ export class Repository implements IDisposable {
   @sequentialize
   async resolve(uris: Uri[], opts: { mark?: boolean } = {}): Promise<void> {
     const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map(r =>
-      this.mapResourceToRepoRelativePath(r)
+    const relativePaths: string[] = resources.map((r) =>
+      this.mapResourceToRepoRelativePath(r),
     );
     await this.run(Operation.Resolve, () =>
-      this.repository.resolve(relativePaths, opts)
+      this.repository.resolve(relativePaths, opts),
     );
   }
 
   @sequentialize
   async unresolve(uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map(r =>
-      this.mapResourceToRepoRelativePath(r)
+    const relativePaths: string[] = resources.map((r) =>
+      this.mapResourceToRepoRelativePath(r),
     );
     await this.run(Operation.Unresolve, () =>
-      this.repository.unresolve(relativePaths)
+      this.repository.unresolve(relativePaths),
     );
   }
 
@@ -795,7 +791,7 @@ export class Repository implements IDisposable {
   @sequentialize
   async commit(
     message: string,
-    opts: CommitOptions = Object.create(null)
+    opts: CommitOptions = Object.create(null),
   ): Promise<void> {
     await this.run(Operation.Commit, async () => {
       let fileList: string[] = [];
@@ -808,14 +804,14 @@ export class Repository implements IDisposable {
             ? this.stagingGroup.resources
             : this.workingDirectoryGroup.resources;
 
-        fileList = selectedResources.map(r =>
-          this.mapResourceToRepoRelativePath(r)
+        fileList = selectedResources.map((r) =>
+          this.mapResourceToRepoRelativePath(r),
         );
       }
 
       await this.repository.commit(message, {
         addRemove: opts.scope === CommitScope.ALL_WITH_ADD_REMOVE,
-        fileList
+        fileList,
       });
     });
   }
@@ -828,7 +824,7 @@ export class Repository implements IDisposable {
     }
 
     const { resources } = this.workingDirectoryGroup;
-    return this.clean(...resources.map(r => r.resourceUri));
+    return this.clean(...resources.map((r) => r.resourceUri));
   }
 
   @sequentialize
@@ -874,27 +870,27 @@ export class Repository implements IDisposable {
   @sequentialize
   async branch(
     name: string,
-    opts?: { allowBranchReuse: boolean }
+    opts?: { allowBranchReuse: boolean },
   ): Promise<void> {
     const hgOpts = opts && {
-      force: opts && opts.allowBranchReuse
+      force: opts && opts.allowBranchReuse,
     };
     await this.run(Operation.Branch, () =>
-      this.repository.branch(name, hgOpts)
+      this.repository.branch(name, hgOpts),
     );
   }
 
   @sequentialize
   async update(treeish: string, opts?: { discard: boolean }): Promise<void> {
     await this.run(Operation.Update, () =>
-      this.repository.update(treeish, opts)
+      this.repository.update(treeish, opts),
     );
   }
 
   @sequentialize
   async rollback(
     dryRun: boolean,
-    dryRunDetails?: HgRollbackDetails
+    dryRunDetails?: HgRollbackDetails,
   ): Promise<HgRollbackDetails> {
     const op = dryRun ? Operation.RollbackDryRun : Operation.Rollback;
     const rollback = await this.run(op, () => this.repository.rollback(dryRun));
@@ -907,14 +903,14 @@ export class Repository implements IDisposable {
           const { affectedFiles } = dryRunDetails.commitDetails;
           if (this.stagingGroup.resources.length && affectedFiles.length) {
             const previouslyCommmitedResourcesToStage = affectedFiles
-              .map(f => {
+              .map((f) => {
                 const uri = Uri.file(path.join(this.repository.root, f.path));
                 const resource = this.findTrackedResourceByUri(uri);
                 return resource;
               })
-              .filter(r => !!r) as Resource[];
+              .filter((r) => !!r) as Resource[];
             this.stage(
-              ...previouslyCommmitedResourcesToStage.map(r => r.resourceUri)
+              ...previouslyCommmitedResourcesToStage.map((r) => r.resourceUri),
             );
           }
         }
@@ -928,7 +924,7 @@ export class Repository implements IDisposable {
       this.workingDirectoryGroup,
       this.stagingGroup,
       this.mergeGroup,
-      this.conflictGroup
+      this.conflictGroup,
     ];
     for (const group of groups) {
       for (const resource of group.resources) {
@@ -949,21 +945,21 @@ export class Repository implements IDisposable {
       return this.activeBookmark ? [this.activeBookmark.name] : [];
     }
     return await this.getBookmarkNamesFromHeads(
-      typedConfig.pushPullScope === 'default'
+      typedConfig.pushPullScope === 'default',
     );
   }
 
   @sequentialize
   async setBookmark(name: string, opts: { force: boolean }): Promise<any> {
     await this.run(Operation.SetBookmark, () =>
-      this.repository.bookmark(name, { force: opts.force })
+      this.repository.bookmark(name, { force: opts.force }),
     );
   }
 
   @sequentialize
   async removeBookmark(name: string): Promise<any> {
     await this.run(Operation.RemoveBookmark, () =>
-      this.repository.bookmark(name, { remove: true })
+      this.repository.bookmark(name, { remove: true }),
     );
   }
 
@@ -973,7 +969,7 @@ export class Repository implements IDisposable {
     }
     return this.expandScopeOption(
       typedConfig.pushPullScope,
-      this.currentBranch
+      this.currentBranch,
     );
   }
 
@@ -983,7 +979,7 @@ export class Repository implements IDisposable {
     }
     return this.expandScopeOption(
       typedConfig.pushPullScope,
-      this.activeBookmark
+      this.activeBookmark,
     );
   }
 
@@ -1016,13 +1012,13 @@ export class Repository implements IDisposable {
 
     return {
       allowPushNewBranches: typedConfig.allowPushNewBranches,
-      ...pullOptions
+      ...pullOptions,
     };
   }
 
   private expandScopeOption(
     branchOptions: PushPullScopeOptions,
-    ref: Ref | undefined
+    ref: Ref | undefined,
   ): string | undefined {
     switch (branchOptions) {
       case 'current':
@@ -1039,18 +1035,18 @@ export class Repository implements IDisposable {
 
   async countIncomingOutgoingAfterDelay(
     expectedDeltas?: { incoming: number; outgoing: number },
-    delayMillis: number = 3000
+    delayMillis: number = 3000,
   ) {
     try {
       await Promise.all([
         this.countIncomingAfterDelay(
           expectedDeltas && expectedDeltas.incoming,
-          delayMillis
+          delayMillis,
         ),
         this.countOutgoingAfterDelay(
           expectedDeltas && expectedDeltas.outgoing,
-          delayMillis
-        )
+          delayMillis,
+        ),
       ]);
     } catch (err) {
       if (
@@ -1065,7 +1061,7 @@ export class Repository implements IDisposable {
             (err.stderr || '').replace(/^abort:\s*/, '') ||
             err.hgErrorCode ||
             err.message
-          ).trim()
+          ).trim(),
         });
       }
       throw err;
@@ -1074,14 +1070,14 @@ export class Repository implements IDisposable {
 
   async countIncomingAfterDelay(
     expectedDelta: number = 0,
-    delayMillis: number = 3000
+    delayMillis: number = 3000,
   ): Promise<void> {
     try {
       // immediate UI update with expected
       if (expectedDelta) {
         this._syncCounts.incoming = Math.max(
           0,
-          this._syncCounts.incoming + expectedDelta
+          this._syncCounts.incoming + expectedDelta,
         );
         this._onDidChangeInOutState.fire();
       }
@@ -1100,14 +1096,14 @@ export class Repository implements IDisposable {
 
   async countOutgoingAfterDelay(
     expectedDelta: number = 0,
-    delayMillis: number = 3000
+    delayMillis: number = 3000,
   ): Promise<void> {
     try {
       // immediate UI update with expected
       if (expectedDelta) {
         this._syncCounts.outgoing = Math.max(
           0,
-          this._syncCounts.outgoing + expectedDelta
+          this._syncCounts.outgoing + expectedDelta,
         );
         this._onDidChangeInOutState.fire();
       }
@@ -1154,7 +1150,7 @@ export class Repository implements IDisposable {
   // retry behind the push that is waiting for it.
   private async doPush(
     path: string | undefined,
-    options: PushOptions
+    options: PushOptions,
   ): Promise<void> {
     try {
       this._lastPushPath = path;
@@ -1205,8 +1201,8 @@ export class Repository implements IDisposable {
           e.hgErrorCode === HgErrorCodes.UntrackedFilesDiffer &&
           e.hgFilenames
         ) {
-          e.hgFilenames = e.hgFilenames.map(filename =>
-            this.mapRepositoryRelativePathToWorkspaceRelativePath(filename)
+          e.hgFilenames = e.hgFilenames.map((filename) =>
+            this.mapRepositoryRelativePathToWorkspaceRelativePath(filename),
           );
         }
         throw e;
@@ -1239,7 +1235,7 @@ export class Repository implements IDisposable {
         if (e.exitCode !== 0) {
           throw new HgError({
             message: localize('cantshow', 'Could not show object'),
-            exitCode: e.exitCode
+            exitCode: e.exitCode,
           });
         }
 
@@ -1250,7 +1246,7 @@ export class Repository implements IDisposable {
 
   private async run<T>(
     operation: Operation,
-    runOperation: () => Promise<T> = () => Promise.resolve<any>(null)
+    runOperation: () => Promise<T> = () => Promise.resolve<any>(null),
   ): Promise<T> {
     if (this.state !== RepositoryState.Idle) {
       throw new Error('Repository not initialized');
@@ -1287,7 +1283,7 @@ export class Repository implements IDisposable {
           this._operations = this._operations.end(operation);
           this._onDidRunOperation.fire(operation);
         }
-      }
+      },
     );
   }
 
@@ -1296,7 +1292,7 @@ export class Repository implements IDisposable {
 
     const existsLocal = (path: string) =>
       new Promise((resolve, reject) => {
-        fs.stat(path, err => {
+        fs.stat(path, (err) => {
           if (err) {
             if (err.code === 'ENOENT') {
               return resolve(false);
@@ -1344,7 +1340,7 @@ export class Repository implements IDisposable {
     } else {
       const [branches, tags] = await Promise.all([
         this.repository.getBranches(),
-        this.repository.getTags()
+        this.repository.getTags(),
       ]);
       return [...branches, ...tags];
     }
@@ -1357,11 +1353,11 @@ export class Repository implements IDisposable {
 
   @sequentialize
   public async getBranchNamesWithMultipleHeads(
-    branch?: string
+    branch?: string,
   ): Promise<string[]> {
     const allHeads = await this.repository.getHeads({ branch });
     const multiHeadBranches: string[] = [];
-    const headsPerBranch = groupBy(allHeads, h => h.branch);
+    const headsPerBranch = groupBy(allHeads, (h) => h.branch);
     for (const branch in headsPerBranch) {
       const branchHeads = headsPerBranch[branch];
       if (branchHeads.length > 1) {
@@ -1373,36 +1369,36 @@ export class Repository implements IDisposable {
 
   @sequentialize
   public async getHashesOfNonDistinctBookmarkHeads(
-    defaultOnly: boolean
+    defaultOnly: boolean,
   ): Promise<string[]> {
     const defaultOrAll = defaultOnly ? 'default' : undefined;
     const allHeads = await this.repository.getHeads({ branch: defaultOrAll });
     const headsWithoutBookmarks = allHeads.filter(
-      h => h.bookmarks.length === 0
+      (h) => h.bookmarks.length === 0,
     );
     if (headsWithoutBookmarks.length > 1) {
       // allow one version of any branch with no bookmark
-      return headsWithoutBookmarks.map(h => h.hash);
+      return headsWithoutBookmarks.map((h) => h.hash);
     }
     return [];
   }
 
   @sequentialize
   public async getBookmarkNamesFromHeads(
-    defaultOnly: boolean
+    defaultOnly: boolean,
   ): Promise<string[]> {
     const defaultOrAll = defaultOnly ? 'default' : undefined;
     const allHeads = await this.repository.getHeads({ branch: defaultOrAll });
-    const headsWithBookmarks = allHeads.filter(h => h.bookmarks.length > 0);
+    const headsWithBookmarks = allHeads.filter((h) => h.bookmarks.length > 0);
     return headsWithBookmarks.reduce(
       (prev, curr) => [...prev, ...curr.bookmarks],
-      <string[]>[]
+      <string[]>[],
     );
   }
 
   @sequentialize
   public getHeads(
-    options: { branch?: string; excludeSelf?: boolean } = {}
+    options: { branch?: string; excludeSelf?: boolean } = {},
   ): Promise<Commit[]> {
     const { branch, excludeSelf } = options;
     return this.repository.getHeads({ branch, excludeSelf });
@@ -1417,14 +1413,14 @@ export class Repository implements IDisposable {
     const [[commit], fileStatuses, [parent1, parent2]] = await Promise.all([
       commitPromise,
       fileStatusesPromise,
-      parentsPromise
+      parentsPromise,
     ]);
 
     return {
       ...commit,
       parent1,
       parent2,
-      files: fileStatuses
+      files: fileStatuses,
     };
   }
 
@@ -1440,7 +1436,7 @@ export class Repository implements IDisposable {
       branch: options.branch,
       filePaths: filePaths,
       follow: true,
-      limit: options.limit || 200
+      limit: options.limit || 200,
     };
     return this.repository.getLogEntries(opts);
   }
@@ -1451,8 +1447,7 @@ export class Repository implements IDisposable {
 
     const useBookmarks = typedConfig.useBookmarks;
     const currentRefPromise:
-      | Promise<Bookmark | undefined>
-      | Promise<Ref | undefined> = useBookmarks
+      Promise<Bookmark | undefined> | Promise<Ref | undefined> = useBookmarks
       ? this.repository.getActiveBookmark()
       : this.repository.getCurrentBranch();
 
@@ -1461,7 +1456,7 @@ export class Repository implements IDisposable {
       currentRefPromise,
       this._repoStatus.isMerge
         ? this.repository.getResolveList()
-        : Promise.resolve(undefined)
+        : Promise.resolve(undefined),
     ]);
 
     useBookmarks
@@ -1473,7 +1468,7 @@ export class Repository implements IDisposable {
       fileStatuses: fileStatuses,
       repoStatus: this._repoStatus,
       resolveStatuses: resolveStatuses,
-      statusGroups: this._groups
+      statusGroups: this._groups,
     };
 
     this._groups = groupStatuses(groupInput);
@@ -1532,7 +1527,7 @@ export class Repository implements IDisposable {
 ; default = https://bitbucket.org/<yourname>/<repo>
 `,
       0,
-      'utf-8'
+      'utf-8',
     );
     fs.closeSync(fd);
     return filePath;

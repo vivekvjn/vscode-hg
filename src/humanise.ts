@@ -39,13 +39,13 @@ export namespace humanise {
       filenames = filenames.slice(0, FILE_LIST_LIMIT);
     }
 
-    let osFilenames = filenames.map(f => f.replace(/[\/\\]/g, path.sep));
+    let osFilenames = filenames.map((f) => f.replace(/[\/\\]/g, path.sep));
     let formatted = ` ${BULLET} ${osFilenames.join(`\n ${BULLET} `)}`;
     if (extraCount > 1) {
       const andNOthers = localize(
         'and n others',
         'and ${0} others',
-        extraCount
+        extraCount,
       );
       formatted += `\n ${BULLET} ${andNOthers}`;
     }
@@ -55,7 +55,7 @@ export namespace humanise {
 
   export function describeMerge(
     localBranchName: string,
-    otherBranchName: string | undefined
+    otherBranchName: string | undefined,
   ): string {
     if (!otherBranchName || localBranchName === otherBranchName) {
       return localize('merge', 'Merge');
@@ -64,7 +64,7 @@ export namespace humanise {
         'merge into',
         'Merge {0} into {1}',
         otherBranchName,
-        localBranchName
+        localBranchName,
       );
     }
   }
@@ -80,7 +80,7 @@ export namespace humanise {
         let seconds: string = pluraliseQuantity(
           'second',
           Math.floor(elapsed.totalSeconds),
-          's'
+          's',
         );
         return `${seconds} ago`;
       } else if (elapsed.totalMinutes < 60) {
@@ -88,7 +88,7 @@ export namespace humanise {
           'minute',
           Math.floor(elapsed.totalMinutes),
           's',
-          ''
+          '',
         );
         return `${minutes} ago`;
       } else if (elapsed.totalHours < 24) {
@@ -104,7 +104,7 @@ export namespace humanise {
             'hour',
             Math.floor(elapsed.totalHours),
             's',
-            ''
+            '',
           );
           return `${hours} ago`;
         }
@@ -185,14 +185,15 @@ export namespace humanise {
       0,
       0,
       0,
-      0
+      0,
     );
   }
 
   function getWeek(date: Date): number {
     let oneJan = new Date(date.getFullYear(), 0, 1);
     return Math.ceil(
-      ((date.getTime() - oneJan.getTime()) / 86400000 + oneJan.getDay() + 1) / 7
+      ((date.getTime() - oneJan.getTime()) / 86400000 + oneJan.getDay() + 1) /
+        7,
     );
   }
 
@@ -201,7 +202,7 @@ export namespace humanise {
     quantity: number,
     pluralSuffix: string = 's',
     singularSuffix: string = '',
-    singleQuantifier: string | null = null
+    singleQuantifier: string | null = null,
   ) {
     return quantity == 1
       ? `${singleQuantifier || '1'} ${word}${singularSuffix}`

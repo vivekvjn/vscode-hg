@@ -19,7 +19,7 @@ import {
   LogEntryOptions,
   CommitDetails,
   IFileStatus,
-  Bookmark
+  Bookmark,
 } from './hg';
 import { humanise } from './humanise';
 import * as os from 'os';
@@ -36,36 +36,36 @@ const SHORT_HASH_LENGTH = 12;
 const BULLET = '\u2022';
 const NBSP = '\u00a0';
 
-const NOOP = function() {};
+const NOOP = function () {};
 
 export const enum BranchExistsAction {
   None,
   Reopen,
-  UpdateTo
+  UpdateTo,
 }
 export const enum PushCreatesNewHeadAction {
   None,
-  Pull
+  Pull,
 }
 export const enum WarnScenario {
   Merge,
-  Update
+  Update,
 }
 export const enum DefaultRepoNotConfiguredAction {
   None,
-  OpenHGRC
+  OpenHGRC,
 }
 export const enum CommitSources {
   File,
   Branch,
-  Repo
+  Repo,
 }
 
 export namespace interaction {
   export function statusCloning(clonePromise: Promise<any>) {
     return window.setStatusBarMessage(
       localize('cloning', 'Cloning hg repository...'),
-      clonePromise
+      clonePromise,
     );
   }
 
@@ -73,28 +73,28 @@ export namespace interaction {
     return window.showInformationMessage(
       localize(
         'disabled',
-        'Hg is either disabled or not supported in this workspace'
-      )
+        'Hg is either disabled or not supported in this workspace',
+      ),
     );
   }
 
   export function informNoChangesToCommit(this: void) {
     return window.showInformationMessage(
-      localize('no changes', 'There are no changes to commit.')
+      localize('no changes', 'There are no changes to commit.'),
     );
   }
 
   export async function checkThenWarnOutstandingMerge(
     repository: Repository,
-    scenario: WarnScenario
+    scenario: WarnScenario,
   ): Promise<boolean> {
     const { repoStatus } = repository;
     if (repoStatus && repoStatus.isMerge) {
       window.showErrorMessage(
         localize(
           'outstanding merge',
-          'There is an outstanding merge in your working directory.'
-        )
+          'There is an outstanding merge in your working directory.',
+        ),
       );
       return true;
     }
@@ -103,29 +103,29 @@ export namespace interaction {
 
   export async function checkThenWarnUnclean(
     repository: Repository,
-    scenario: WarnScenario
+    scenario: WarnScenario,
   ): Promise<boolean> {
     if (!repository.isClean) {
       let nextStep: string = '';
       if (scenario === WarnScenario.Merge) {
         const discardAllChanges = localize(
           'command.cleanAll',
-          'Discard All Changes'
+          'Discard All Changes',
         );
         const abandonMerge = localize('abandon merge', 'abandon merge');
         localize(
           'use x to y',
           'Use {0} to {1}',
           discardAllChanges,
-          abandonMerge
+          abandonMerge,
         );
       }
       window.showErrorMessage(
         localize(
           'not clean merge',
           'There are uncommited changes in your working directory. {0}',
-          nextStep
-        )
+          nextStep,
+        ),
       );
       return true;
     }
@@ -134,15 +134,15 @@ export namespace interaction {
 
   export function warnNonDistinctHeads(nonDistinctHeads: string[]) {
     const nonDistinctHeadShortHashes = nonDistinctHeads
-      .map(h => h.slice(0, SHORT_HASH_LENGTH))
+      .map((h) => h.slice(0, SHORT_HASH_LENGTH))
       .join(', ');
     return window.showWarningMessage(
       localize(
         'non distinct heads',
         '{0} heads without bookmarks [{1}]. Set bookmark or merge heads before pushing.',
         nonDistinctHeads.length,
-        nonDistinctHeadShortHashes
-      )
+        nonDistinctHeadShortHashes,
+      ),
     );
   }
 
@@ -150,8 +150,8 @@ export namespace interaction {
     return window.showWarningMessage(
       localize(
         'no active bookmark',
-        "Nothing to push. There is no active bookmark and pushPullScope is 'current'."
-      )
+        "Nothing to push. There is no active bookmark and pushPullScope is 'current'.",
+      ),
     );
   }
 
@@ -160,8 +160,8 @@ export namespace interaction {
       localize(
         'multi head branch',
         "Branch '{0}' has multiple heads. Merge required before pushing.",
-        branchWithMultipleHeads
-      )
+        branchWithMultipleHeads,
+      ),
     );
   }
 
@@ -171,8 +171,8 @@ export namespace interaction {
         localize(
           'only one head',
           'There is only 1 head. Nothing to merge.',
-          branch
-        )
+          branch,
+        ),
       );
     }
 
@@ -180,17 +180,17 @@ export namespace interaction {
       localize(
         'only one head',
         "There is only 1 head for branch '{0}'. Nothing to merge.",
-        branch
-      )
+        branch,
+      ),
     );
   }
 
   export async function warnPushCreatesNewHead(
-    this: void
+    this: void,
   ): Promise<PushCreatesNewHeadAction> {
     const warningMessage = localize(
       'pullandmerge',
-      'Push would create new head. Try Pull and Merge first.'
+      'Push would create new head. Try Pull and Merge first.',
     );
     const pullOption = localize('pull', 'Pull');
     const choice = await window.showErrorMessage(warningMessage, pullOption);
@@ -201,17 +201,17 @@ export namespace interaction {
   }
 
   export async function warnPushCreatesNewBranchesAllow(
-    this: void
+    this: void,
   ): Promise<boolean> {
     const warningMessage = localize(
       'pushnewbranches',
-      'Push creates new remote branches. Allow?'
+      'Push creates new remote branches. Allow?',
     );
     const allowOption = localize('allow', 'Allow');
     const choice = await window.showWarningMessage(
       warningMessage,
       { modal: true },
-      allowOption
+      allowOption,
     );
     if (choice === allowOption) {
       return true;
@@ -220,28 +220,28 @@ export namespace interaction {
   }
 
   export function warnMultipleBranchMultipleHeads(
-    branchesWithMultipleHeads: string[]
+    branchesWithMultipleHeads: string[],
   ) {
     return window.showWarningMessage(
       localize(
         'multi head branches',
         'These branches have multiple heads: {0}. Merges required before pushing.',
-        branchesWithMultipleHeads.join(',')
-      )
+        branchesWithMultipleHeads.join(','),
+      ),
     );
   }
 
   export async function warnDefaultRepositoryNotConfigured(
-    message?: string
+    message?: string,
   ): Promise<DefaultRepoNotConfiguredAction> {
     const defaultMessage = localize(
       'no default repo',
-      'No default repository is configured.'
+      'No default repository is configured.',
     );
     const hgrcOption = localize('open hgrc', 'Open hgrc file');
     const choice = await window.showErrorMessage(
       message || defaultMessage,
-      hgrcOption
+      hgrcOption,
     );
     if (choice === hgrcOption) {
       return DefaultRepoNotConfiguredAction.OpenHGRC;
@@ -254,28 +254,28 @@ export namespace interaction {
       return warnDefaultRepositoryNotConfigured(
         localize(
           'no paths to push',
-          'Your repository has no paths configured to push to.'
-        )
+          'Your repository has no paths configured to push to.',
+        ),
       );
     } else {
       return warnDefaultRepositoryNotConfigured(
         localize(
           'no paths to pull',
-          'Your repository has no paths configured to pull from.'
-        )
+          'Your repository has no paths configured to pull from.',
+        ),
       );
     }
   }
 
   export function warnResolveConflicts(this: void) {
     return window.showWarningMessage(
-      localize('conflicts', 'Resolve conflicts before committing.')
+      localize('conflicts', 'Resolve conflicts before committing.'),
     );
   }
 
   export function warnNoRollback(this: void) {
     return window.showWarningMessage(
-      localize('no rollback', 'Nothing to rollback to.')
+      localize('no rollback', 'Nothing to rollback to.'),
     );
   }
 
@@ -286,7 +286,7 @@ export namespace interaction {
       case 'DirtyWorkingDirectory':
         message = localize(
           'clean repo',
-          'Please clean your repository working directory before updating.'
+          'Please clean your repository working directory before updating.',
         );
         break;
 
@@ -295,7 +295,7 @@ export namespace interaction {
           .replace(/^abort: /im, '')
           .replace(/^> husky.*$/im, '')
           .split(/[\r\n]/)
-          .filter(line => !!line)[0];
+          .filter((line) => !!line)[0];
 
         message = hint
           ? localize('hg error details', 'Hg: {0}', hint)
@@ -312,7 +312,7 @@ export namespace interaction {
     const openOutputChannelChoice = localize('open hg log', 'Open Hg Log');
     const choice = await window.showErrorMessage(
       message,
-      openOutputChannelChoice
+      openOutputChannelChoice,
     );
     return choice === openOutputChannelChoice;
   }
@@ -321,7 +321,7 @@ export namespace interaction {
     const open = localize('openrepo', 'Open Repository');
     const result = await window.showInformationMessage(
       localize('proposeopen', 'Would you like to open the cloned repository?'),
-      open
+      open,
     );
 
     return result === open;
@@ -330,25 +330,25 @@ export namespace interaction {
   export async function inputRepoUrl(this: void): Promise<string | undefined> {
     const url = await window.showInputBox({
       prompt: localize('repourl', 'Repository URL'),
-      ignoreFocusOut: true
+      ignoreFocusOut: true,
     });
     return url;
   }
 
   export async function inputCloneParentPath(
-    this: void
+    this: void,
   ): Promise<string | undefined> {
     return await window.showInputBox({
       prompt: localize('parent', 'Parent Directory'),
       value: os.homedir(),
-      ignoreFocusOut: true
+      ignoreFocusOut: true,
     });
   }
 
   export async function inputBookmarkName(): Promise<string | undefined> {
     const bookmark = await window.showInputBox({
       prompt: localize('bookmark name', 'Bookmark Name'),
-      ignoreFocusOut: true
+      ignoreFocusOut: true,
     });
 
     return bookmark;
@@ -357,7 +357,7 @@ export namespace interaction {
   export async function warnNotUsingBookmarks(): Promise<boolean> {
     const message = localize(
       'offer bookmarks',
-      'Bookmarks requires the hg.useBookmarks setting to be enabled.'
+      'Bookmarks requires the hg.useBookmarks setting to be enabled.',
     );
     const useBookmarks = localize('use bookmarks', 'Use Bookmarks (workspace)');
     const choice = await window.showInformationMessage(message, useBookmarks);
@@ -370,20 +370,20 @@ export namespace interaction {
   }
 
   export async function warnBranchAlreadyExists(
-    name: string
+    name: string,
   ): Promise<BranchExistsAction> {
     const updateTo = localize('upadte', 'Update');
     const reopen = localize('reopen', 'Re-open');
     const message = localize(
       'branch already exists',
       "Branch '{0}' already exists. Update or Re-open?",
-      name
+      name,
     );
     const choice = await window.showWarningMessage(
       message,
       { modal: true },
       updateTo,
-      reopen
+      reopen,
     );
     if (choice === reopen) {
       return BranchExistsAction.Reopen;
@@ -394,48 +394,48 @@ export namespace interaction {
   }
 
   export async function inputBranchName(
-    this: void
+    this: void,
   ): Promise<string | undefined> {
     const input = await window.showInputBox({
       placeHolder: localize('branch name', 'Branch name'),
       prompt: localize('provide branch name', 'Please provide a branch name'),
-      ignoreFocusOut: true
+      ignoreFocusOut: true,
     });
     return input;
   }
 
   export async function pickHead(
     heads: Commit[],
-    placeHolder: string
+    placeHolder: string,
   ): Promise<Commit | undefined> {
     const useBookmarks = typedConfig.useBookmarks;
-    const headChoices = heads.map(head => new CommitItem(head, useBookmarks));
+    const headChoices = heads.map((head) => new CommitItem(head, useBookmarks));
     const choice = await window.showQuickPick(headChoices, { placeHolder });
     return choice && choice.commit;
   }
 
   export async function pickUpdateRevision(
     refs: Ref[],
-    unclean: boolean = false
+    unclean: boolean = false,
   ): Promise<UpdateRefItem | undefined> {
     const useBookmarks = typedConfig.useBookmarks;
 
     const branches = !useBookmarks
       ? refs
-          .filter(ref => ref.type === RefType.Branch)
-          .map(ref => new UpdateRefItem(ref))
+          .filter((ref) => ref.type === RefType.Branch)
+          .map((ref) => new UpdateRefItem(ref))
       : [];
 
     const bookmarks = useBookmarks
       ? refs
-          .filter(ref => ref.type === RefType.Bookmark)
-          .map(ref => new UpdateBookmarkItem(ref))
+          .filter((ref) => ref.type === RefType.Bookmark)
+          .map((ref) => new UpdateBookmarkItem(ref))
       : [];
 
     const tags = !useBookmarks
       ? refs
-          .filter(ref => ref.type === RefType.Tag)
-          .map(ref => new UpdateTagItem(ref))
+          .filter((ref) => ref.type === RefType.Tag)
+          .map((ref) => new UpdateTagItem(ref))
       : [];
 
     const picks = [...branches, ...bookmarks, ...tags];
@@ -447,7 +447,7 @@ export namespace interaction {
         : ''
     }`;
     const choice = await window.showQuickPick<UpdateRefItem>(picks, {
-      placeHolder
+      placeHolder,
     });
     return choice;
   }
@@ -474,27 +474,27 @@ export namespace interaction {
   function asLabelItem(
     label: string,
     description: string = '',
-    action: RunnableAction = NOOP
+    action: RunnableAction = NOOP,
   ): RunnableQuickPickItem {
     return new LiteralRunnableQuickPickItem(label, description, action);
   }
 
   function asBackItem(
     description: string,
-    action: RunnableAction
+    action: RunnableAction,
   ): RunnableQuickPickItem {
     const goBack = localize('go back', 'go back');
     const to = localize('to', 'to');
     return new LiteralRunnableQuickPickItem(
       `$(arrow-left)${NBSP}${NBSP}${goBack}`,
       `${to} ${description}`,
-      action
+      action,
     );
   }
 
   export async function presentLogSourcesMenu(
     commands: LogMenuAPI,
-    useBookmarks: boolean
+    useBookmarks: boolean,
   ) {
     const repoName = commands.getRepoName();
     const branchName = commands.getBranchName();
@@ -502,14 +502,14 @@ export namespace interaction {
     if (source) {
       const historyScope = localize('history scope', 'history scope');
       const back = asBackItem(historyScope, () =>
-        presentLogSourcesMenu(commands, useBookmarks)
+        presentLogSourcesMenu(commands, useBookmarks),
       );
       return presentLogMenu(
         source.source,
         source.options,
         useBookmarks,
         commands,
-        back
+        back,
       );
     }
   }
@@ -519,7 +519,7 @@ export namespace interaction {
     logOptions: LogEntryOptions,
     useBookmarks: boolean,
     commands: LogMenuAPI,
-    back?: RunnableQuickPickItem
+    back?: RunnableQuickPickItem,
   ) {
     const entries = await commands.getLogEntries(logOptions);
     let result = await pickCommitAsShowCommitDetailsRunnable(
@@ -527,7 +527,7 @@ export namespace interaction {
       entries,
       useBookmarks,
       commands,
-      back
+      back,
     );
     while (result) {
       result = await result.run();
@@ -536,19 +536,19 @@ export namespace interaction {
 
   type BookmarkQuickPick = QuickPickItem & { bookmark: Bookmark };
   export async function pickBookmarkToRemove(
-    bookmarks: Bookmark[]
+    bookmarks: Bookmark[],
   ): Promise<Bookmark | undefined> {
     const picks = bookmarks.map(
-      b =>
+      (b) =>
         ({
           label: `$(bookmark) ${b.name}`,
           description: b.commit,
-          bookmark: b
-        } as BookmarkQuickPick)
+          bookmark: b,
+        }) as BookmarkQuickPick,
     );
     const placeHolder = localize('pick bookmark', 'Pick a bookmark to remove:');
     const choice = await window.showQuickPick<BookmarkQuickPick>(picks, {
-      placeHolder
+      placeHolder,
     });
     if (choice) {
       return choice.bookmark;
@@ -562,7 +562,7 @@ export namespace interaction {
     entries: Commit[],
     useBookmarks: boolean,
     commands: LogMenuAPI,
-    back?: RunnableQuickPickItem
+    back?: RunnableQuickPickItem,
   ): Promise<RunnableQuickPickItem | undefined> {
     const backhere = asBackItem(
       describeLogEntrySource(source).toLowerCase(),
@@ -572,8 +572,8 @@ export namespace interaction {
           entries,
           useBookmarks,
           commands,
-          back
-        )
+          back,
+        ),
     );
     const commitPickedActionFactory = (commit: Commit) => async () => {
       const details = await commands.getCommitDetails(commit.hash);
@@ -585,7 +585,7 @@ export namespace interaction {
       entries,
       useBookmarks,
       commitPickedActionFactory,
-      back
+      back,
     );
     return choice;
   }
@@ -595,10 +595,10 @@ export namespace interaction {
     logEntries: Commit[],
     useBookmarks: boolean,
     actionFactory: (commit) => RunnableAction,
-    backItem?: RunnableQuickPickItem
+    backItem?: RunnableQuickPickItem,
   ): Promise<RunnableQuickPickItem | undefined> {
     const logEntryPickItems = logEntries.map(
-      entry => new LogEntryItem(entry, useBookmarks, actionFactory(entry))
+      (entry) => new LogEntryItem(entry, useBookmarks, actionFactory(entry)),
     );
     const placeHolder = describeLogEntrySource(source);
     const pickItems = backItem
@@ -609,8 +609,8 @@ export namespace interaction {
       {
         placeHolder,
         matchOnDescription: true,
-        matchOnDetail: true
-      }
+        matchOnDetail: true,
+      },
     );
 
     return choice;
@@ -619,27 +619,27 @@ export namespace interaction {
   export async function presentCommitDetails(
     details: CommitDetails,
     back: RunnableQuickPickItem,
-    commands: LogMenuAPI
+    commands: LogMenuAPI,
   ): Promise<RunnableQuickPickItem | undefined> {
     const placeHolder = describeCommitOneLine(details);
     const fileActionFactory = (f: IFileStatus) => () => {
       return commands.diffToParent(f, details);
     };
     const filePickItems = details.files.map(
-      f => new FileStatusQuickPickItem(f, details, fileActionFactory(f))
+      (f) => new FileStatusQuickPickItem(f, details, fileActionFactory(f)),
     );
     const backToSelfRunnable = () =>
       presentCommitDetails(details, back, commands);
     const items = [
       back,
       asLabelItem('Files', undefined, backToSelfRunnable),
-      ...filePickItems
+      ...filePickItems,
     ];
 
     const choice = await window.showQuickPick<RunnableQuickPickItem>(items, {
       matchOnDescription: true,
       matchOnDetail: true,
-      placeHolder
+      placeHolder,
     });
 
     return choice;
@@ -647,7 +647,7 @@ export namespace interaction {
 
   export async function pickLogSource(
     repoName: string,
-    branchName: string | undefined
+    branchName: string | undefined,
   ): Promise<LogSourcePickItem | undefined> {
     const branchLabel: string = '$(git-branch)'; //localize('branch', 'branch');
     const repoLabel: string = `$(repo)`; // ${localize('repo', 'repo')}`;
@@ -655,40 +655,40 @@ export namespace interaction {
       description: branchLabel,
       label: branchName || '???',
       source: CommitSources.Branch,
-      options: { branch: '.' }
+      options: { branch: '.' },
     };
     const default_: LogSourcePickItem = {
       description: branchLabel,
       label: 'default',
       source: CommitSources.Branch,
-      options: { branch: 'default' }
+      options: { branch: 'default' },
     };
     const repo: LogSourcePickItem = {
       description: repoLabel,
       label: 'entire repo',
       source: CommitSources.Repo,
-      options: {}
+      options: {},
     };
 
     const pickItems =
       branchName !== 'default' ? [branch, default_, repo] : [branch, repo];
 
     const choice = await window.showQuickPick<LogSourcePickItem>(pickItems, {
-      placeHolder: localize('history for', 'Show history for...')
+      placeHolder: localize('history for', 'Show history for...'),
     });
 
     return choice;
   }
 
   export async function pickRemotePath(
-    paths: Path[]
+    paths: Path[],
   ): Promise<string | undefined> {
     const picks = paths.map(
-      p => ({ label: p.name, description: p.url } as QuickPickItem)
+      (p) => ({ label: p.name, description: p.url }) as QuickPickItem,
     );
     const placeHolder = localize('pick remote', 'Pick a remote to push to:');
     const choice = await window.showQuickPick<QuickPickItem>(picks, {
-      placeHolder
+      placeHolder,
     });
     if (choice) {
       return choice.label;
@@ -707,15 +707,15 @@ export namespace interaction {
         'unresolved files',
         'Merge leaves {0} {1} unresolved.',
         unresolvedCount,
-        fileOrFiles
-      )
+        fileOrFiles,
+      ),
     );
   }
 
   export async function confirmRollback({
     revision,
     kind,
-    commitDetails: _
+    commitDetails: _,
   }: HgRollbackDetails) {
     // prompt
     const rollback = 'Rollback';
@@ -723,19 +723,19 @@ export namespace interaction {
       'rollback',
       'Rollback to revision {0}? (undo {1})',
       revision,
-      kind
+      kind,
     );
     const choice = await window.showInformationMessage(
       message,
       { modal: true },
-      rollback
+      rollback,
     );
     return choice === rollback;
   }
 
   export async function inputCommitMessage(
     message: string,
-    defaultMessage?: string
+    defaultMessage?: string,
   ) {
     if (message) {
       return message;
@@ -746,46 +746,46 @@ export namespace interaction {
       placeHolder: localize('commit message', 'Commit message'),
       prompt: localize(
         'provide commit message',
-        'Please provide a commit message'
+        'Please provide a commit message',
       ),
-      ignoreFocusOut: true
+      ignoreFocusOut: true,
     });
   }
 
   export async function confirmDiscardAllChanges(this: void): Promise<boolean> {
     const message = localize(
       'confirm discard all',
-      'Are you sure you want to discard ALL changes?'
+      'Are you sure you want to discard ALL changes?',
     );
     const discard = localize('discard', 'Discard Changes');
     const choice = await window.showWarningMessage(
       message,
       { modal: true },
-      discard
+      discard,
     );
     return choice === discard;
   }
 
   export async function confirmForceSetBookmark(
-    bookmark: string
+    bookmark: string,
   ): Promise<boolean> {
     const message = localize(
       'confirm discard all',
       "Bookmark '{0}' already exists. Force?",
-      bookmark
+      bookmark,
     );
     const force = localize('force', 'Force');
     const choice = await window.showWarningMessage(
       message,
       { modal: true },
-      force
+      force,
     );
     return choice === force;
   }
 
   export async function confirmDiscardChanges(
     discardFilesnames: string[],
-    addedFilenames: string[]
+    addedFilenames: string[],
   ): Promise<boolean> {
     let message: string;
     let addedMessage: string = '';
@@ -794,13 +794,13 @@ export namespace interaction {
         addedMessage = localize(
           'and forget',
           "\n\n(and forget added file '{0}')",
-          path.basename(addedFilenames[0])
+          path.basename(addedFilenames[0]),
         );
       } else {
         addedMessage = localize(
           'and forget multiple',
           '\n\n(and forget {0} other added files)',
-          addedFilenames.length
+          addedFilenames.length,
         );
       }
     }
@@ -810,7 +810,7 @@ export namespace interaction {
         'confirm discard',
         "Are you sure you want to discard changes to '{0}'?{1}",
         path.basename(discardFilesnames[0]),
-        addedMessage
+        addedMessage,
       );
     } else {
       const fileList = humanise.formatFilesAsBulletedList(discardFilesnames);
@@ -819,7 +819,7 @@ export namespace interaction {
         'Are you sure you want to discard changes to {0} files?\n\n{1}{2}',
         discardFilesnames.length,
         fileList,
-        addedMessage
+        addedMessage,
       );
     }
 
@@ -827,20 +827,20 @@ export namespace interaction {
     const choice = await window.showWarningMessage(
       message,
       { modal: true },
-      discard
+      discard,
     );
     return choice === discard;
   }
 
   export async function confirmDeleteMissingFilesForCommit(
-    filenames: string[]
+    filenames: string[],
   ): Promise<boolean> {
     let message: string;
     if (filenames.length === 1) {
       message = localize(
         'confirm delete missing',
         "Did you want to delete '{0}' in this commit?",
-        path.basename(filenames[0])
+        path.basename(filenames[0]),
       );
     } else {
       const fileList = humanise.formatFilesAsBulletedList(filenames);
@@ -848,7 +848,7 @@ export namespace interaction {
         'confirm delete missing multiple',
         'Did you want to delete {0} missing files in this commit?\n\n{1}',
         filenames.length,
-        fileList
+        fileList,
       );
     }
 
@@ -856,14 +856,14 @@ export namespace interaction {
     const choice = await window.showWarningMessage(
       message,
       { modal: true },
-      deleteOption
+      deleteOption,
     );
     return choice === deleteOption;
   }
 
   export async function handleChoices(
     stdout: string,
-    limit: number
+    limit: number,
   ): Promise<string> {
     /* other [merge rev] changed letters.txt which local [working copy] deleted
     use (c)hanged version, leave (d)eleted, or leave (u)nresolved*/
@@ -884,7 +884,7 @@ export namespace interaction {
 
     const choice = await window.showQuickPick(choices, {
       ignoreFocusOut: true,
-      placeHolder: prompt
+      placeHolder: prompt,
     });
     switch (choice) {
       case USE_CHANGED:
@@ -905,7 +905,7 @@ export namespace interaction {
     const message = localize(
       'untracked files differ',
       'Merge failed!\n\nUntracked files in your working directory would be overwritten by files of the same name from the merge revision:\n\n{0}\n\nEither track these files, move them, or delete them before merging.',
-      fileList
+      fileList,
     );
     window.showErrorMessage(message, { modal: true });
   }
@@ -920,7 +920,7 @@ abstract class RunnableQuickPickItem implements QuickPickItem {
 class CommitItem implements RunnableQuickPickItem {
   constructor(
     public readonly commit: Commit,
-    protected useBookmarks: boolean
+    protected useBookmarks: boolean,
   ) {}
   get shortHash() {
     return (this.commit.hash || '').substr(0, SHORT_HASH_LENGTH);
@@ -949,7 +949,7 @@ class LogEntryItem extends CommitItem {
   constructor(
     commit: Commit,
     useBookmarks: boolean,
-    private action: RunnableAction
+    private action: RunnableAction,
   ) {
     super(commit, useBookmarks);
   }
@@ -1049,7 +1049,7 @@ class FileStatusQuickPickItem extends RunnableQuickPickItem {
   constructor(
     private status: IFileStatus,
     private commitDetails: CommitDetails,
-    private action: RunnableAction
+    private action: RunnableAction,
   ) {
     super();
   }
@@ -1068,7 +1068,7 @@ class LiteralRunnableQuickPickItem extends RunnableQuickPickItem {
   constructor(
     private _label: string,
     private _description: string,
-    private _action: RunnableAction
+    private _action: RunnableAction,
   ) {
     super();
   }

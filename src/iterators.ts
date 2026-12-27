@@ -6,7 +6,7 @@
 
 function* filter<T>(
   it: IterableIterator<T>,
-  condition: (t: T, i: number) => boolean
+  condition: (t: T, i: number) => boolean,
 ): IterableIterator<T> {
   let i = 0;
   for (let t of it) {
@@ -18,7 +18,7 @@ function* filter<T>(
 
 function* map<T, R>(
   it: IterableIterator<T>,
-  fn: (t: T, i: number) => R
+  fn: (t: T, i: number) => R,
 ): IterableIterator<R> {
   let i = 0;
   for (let t of it) {
@@ -53,7 +53,7 @@ class FunctionalIteratorImpl<T> implements FunctionalIterator<T> {
 }
 
 export function iterate<T>(
-  obj: T[] | IterableIterator<T>
+  obj: T[] | IterableIterator<T>,
 ): FunctionalIterator<T> {
   if (Array.isArray(obj)) {
     return new FunctionalIteratorImpl(obj[Symbol.iterator]());
