@@ -702,15 +702,14 @@ export class CommandCenter {
 
     const resources = scmResources.map(r => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.cleanOrUpdate(...uris)
+      repository.clean(...uris)
     );
   }
 
   @command('hg.cleanAll', { repository: true })
   async cleanAll(repository: Repository): Promise<void> {
     if (await interaction.confirmDiscardAllChanges()) {
-      const resources = repository.workingDirectoryGroup.resources;
-      await repository.cleanOrUpdate(...resources.map(r => r.resourceUri));
+      await repository.cleanAll();
     }
   }
 
@@ -1324,15 +1323,17 @@ export class CommandCenter {
 
   private async diffFile(
     repository: Repository,
-    rev1: Revision,
+    rev1: Revision | undefined, // undefined for the parent of a root commit
     rev2: Revision,
     file: IFileStatus
   ) {
     const uri = repository.toUri(file.path);
-    const left = uri.with({ scheme: 'hg', query: rev1.hash });
+    const left = uri.with({ scheme: 'hg', query: rev1 ? rev1.hash : 'null' });
     const right = uri.with({ scheme: 'hg', query: rev2.hash });
     const baseName = path.basename(uri.fsPath);
-    const title = `${baseName} (#${rev1.revision} vs. ${rev2.revision})`;
+    const title = `${baseName} (#${rev1 ? rev1.revision : 'null'} vs. ${
+      rev2.revision
+    })`;
 
     if (left && right) {
       return await commands.executeCommand<void>(

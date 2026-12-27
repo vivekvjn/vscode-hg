@@ -606,7 +606,7 @@ export interface Commit extends Revision {
 
 export interface CommitDetails extends Commit {
   files: IFileStatus[];
-  parent1: Commit;
+  parent1: Commit | undefined; // undefined for a root commit
   parent2: Commit | undefined;
 }
 
@@ -832,8 +832,8 @@ export class Repository {
     const pathsByGroup = groupBy(paths, p => path.dirname(p));
     const groups = Object.keys(pathsByGroup).map(k => pathsByGroup[k]);
     const tasks = groups.map(paths => () =>
-      this.run(['revert', '-C'].concat(paths))
-    ); // -C = no-backup
+      this.run(['revert', '-C', '-r', '.'].concat(paths))
+    ); // -C = no-backup, -r is required during a merge
 
     for (let task of tasks) {
       await task();

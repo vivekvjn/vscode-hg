@@ -8,7 +8,12 @@
 
 import { Uri } from 'vscode';
 
+// `hg` uris have the revision as their query. `hg-original` uris, made by
+// toHgUri(), have a JSON query because their path may not be the real one.
 export function fromHgUri(uri: Uri): { path: string; ref: string } {
+  if (uri.scheme === 'hg') {
+    return { path: uri.fsPath, ref: uri.query };
+  }
   return JSON.parse(uri.query);
 }
 
