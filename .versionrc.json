@@ -1,0 +1,8 @@
+{
+  "sign": true,
+  "types": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "perf", "section": "Performance" }
+  ]
+}
