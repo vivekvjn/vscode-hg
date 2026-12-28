@@ -4,176 +4,175 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { workspace, Disposable } from "vscode";
-import { HgErrorCodes, HgError } from "./hg";
-import { throttle } from "./decorators";
-import typedConfig from "./config";
-import { Repository, Operation } from "./repository";
+import { workspace, Disposable } from 'vscode';
+import { HgErrorCodes, HgError } from './hg';
+import { throttle } from './decorators';
+import typedConfig from './config';
+import { Repository, Operation } from './repository';
 
 export const enum AutoInOutStatuses {
-    Disabled,
-    Enabled,
-    Error,
+  Disabled,
+  Enabled,
+  Error,
 }
 
 export interface AutoInOutState {
-    readonly status: AutoInOutStatuses;
-    readonly nextCheckTime?: Date;
-    readonly error?: string;
+  readonly status: AutoInOutStatuses;
+  readonly nextCheckTime?: Date;
+  readonly error?: string;
 }
 
 const STARTUP_DELAY = 3 * 1000; /* three seconds */
 const OPS_AFFECTING_IN_OUT = [
-    Operation.Commit,
-    Operation.Rollback,
-    Operation.Update,
-    Operation.Push,
-    Operation.Pull,
+  Operation.Commit,
+  Operation.Rollback,
+  Operation.Update,
+  Operation.Push,
+  Operation.Pull,
 ];
 
 const opAffectsInOut = (op: Operation): boolean =>
-    OPS_AFFECTING_IN_OUT.includes(op);
+  OPS_AFFECTING_IN_OUT.includes(op);
 
 export class AutoIncomingOutgoing {
-    private disposables: Disposable[] = [];
-    private timer: NodeJS.Timeout | undefined;
+  private disposables: Disposable[] = [];
+  private timer: NodeJS.Timeout | undefined;
 
-    constructor(private repository: Repository) {
-        workspace.onDidChangeConfiguration(
-            this.onConfiguration,
-            this,
-            this.disposables
-        );
-        this.repository.onDidChangeHgrc(
-            this.onConfiguration,
-            this,
-            this.disposables
-        );
-        this.repository.onDidRunOperation(
-            this.onDidRunOperation,
-            this,
-            this.disposables
-        );
-        this.onConfiguration();
+  constructor(private repository: Repository) {
+    workspace.onDidChangeConfiguration(
+      this.onConfiguration,
+      this,
+      this.disposables,
+    );
+    this.repository.onDidChangeHgrc(
+      this.onConfiguration,
+      this,
+      this.disposables,
+    );
+    this.repository.onDidRunOperation(
+      this.onDidRunOperation,
+      this,
+      this.disposables,
+    );
+    this.onConfiguration();
+  }
+
+  private onConfiguration(): void {
+    if (typedConfig.autoInOut) {
+      this.repository.changeAutoInoutState({
+        status: AutoInOutStatuses.Enabled,
+      });
+      this.enable();
+    } else {
+      this.repository.changeAutoInoutState({
+        status: AutoInOutStatuses.Disabled,
+      });
+      this.disable();
+    }
+  }
+
+  enable(): void {
+    if (this.enabled) {
+      return;
     }
 
-    private onConfiguration(): void {
-        if (typedConfig.autoInOut) {
-            this.repository.changeAutoInoutState({
-                status: AutoInOutStatuses.Enabled,
-            });
-            this.enable();
-        } else {
-            this.repository.changeAutoInoutState({
-                status: AutoInOutStatuses.Disabled,
-            });
-            this.disable();
+    setTimeout(() => this.refresh(), STARTUP_DELAY); // delay to let 'status' run first
+    this.timer = setInterval(
+      () => this.refresh(),
+      typedConfig.autoInOutIntervalMillis,
+    );
+  }
+
+  disable(): void {
+    if (!this.enabled) {
+      return;
+    }
+
+    clearInterval(this.timer!);
+    this.timer = undefined;
+  }
+
+  get enabled(): boolean {
+    return this.timer !== undefined;
+  }
+
+  private onDidRunOperation(op: Operation): void {
+    if (!this.enabled || !opAffectsInOut(op)) {
+      return;
+    }
+
+    const pushPullBranchName = this.repository.pushPullBranchName;
+    switch (op) {
+      case Operation.Push: {
+        const path = this.repository.lastPushPath;
+        if (!path || path === 'default' || path === 'default-push') {
+          const delta = -this.repository.syncCounts.outgoing;
+          this.repository.countOutgoingAfterDelay(delta);
         }
-    }
+        break;
+      }
 
-    enable(): void {
-        if (this.enabled) {
-            return;
+      case Operation.Pull: {
+        const delta = -this.repository.syncCounts.incoming;
+        this.repository.countIncomingAfterDelay(delta);
+        break;
+      }
+
+      case Operation.Commit:
+      case Operation.Rollback: {
+        const currentBranch = this.repository.currentBranch;
+        const affectsInOut =
+          pushPullBranchName === undefined || // all branches
+          (currentBranch && pushPullBranchName === currentBranch.name);
+
+        if (affectsInOut) {
+          const delta = op === Operation.Commit ? +1 : -1;
+          this.repository.countOutgoingAfterDelay(delta);
         }
+        break;
+      }
 
-        setTimeout(() => this.refresh(), STARTUP_DELAY); // delay to let 'status' run first
-        this.timer = setInterval(
-            () => this.refresh(),
-            typedConfig.autoInOutIntervalMillis
-        );
-    }
-
-    disable(): void {
-        if (!this.enabled) {
-            return;
+      case Operation.Update: {
+        if (pushPullBranchName && pushPullBranchName !== 'default') {
+          // i.e. "current" setting
+          const incoming = -this.repository.syncCounts.incoming;
+          const outgoing = -this.repository.syncCounts.outgoing;
+          this.repository.countIncomingOutgoingAfterDelay({
+            incoming,
+            outgoing,
+          });
         }
+        break;
+      }
 
-        clearInterval(this.timer!);
-        this.timer = undefined;
+      default:
+      // no-op
     }
+  }
 
-    get enabled(): boolean {
-        return this.timer !== undefined;
-    }
+  @throttle
+  private async refresh(): Promise<void> {
+    const nextCheckTime = new Date(
+      Date.now() + typedConfig.autoInOutIntervalMillis,
+    );
+    this.repository.changeAutoInoutState({ nextCheckTime });
 
-    private onDidRunOperation(op: Operation): void {
-        if (!this.enabled || !opAffectsInOut(op)) {
-            return;
-        }
-
-        const pushPullBranchName = this.repository.pushPullBranchName;
-        switch (op) {
-            case Operation.Push: {
-                const path = this.repository.lastPushPath;
-                if (!path || path === "default" || path === "default-push") {
-                    const delta = -this.repository.syncCounts.outgoing;
-                    this.repository.countOutgoingAfterDelay(delta);
-                }
-                break;
-            }
-
-            case Operation.Pull: {
-                const delta = -this.repository.syncCounts.incoming;
-                this.repository.countIncomingAfterDelay(delta);
-                break;
-            }
-
-            case Operation.Commit:
-            case Operation.Rollback: {
-                const currentBranch = this.repository.currentBranch;
-                const affectsInOut =
-                    pushPullBranchName === undefined || // all branches
-                    (currentBranch &&
-                        pushPullBranchName === currentBranch.name);
-
-                if (affectsInOut) {
-                    const delta = op === Operation.Commit ? +1 : -1;
-                    this.repository.countOutgoingAfterDelay(delta);
-                }
-                break;
-            }
-
-            case Operation.Update: {
-                if (pushPullBranchName && pushPullBranchName !== "default") {
-                    // i.e. "current" setting
-                    const incoming = -this.repository.syncCounts.incoming;
-                    const outgoing = -this.repository.syncCounts.outgoing;
-                    this.repository.countIncomingOutgoingAfterDelay({
-                        incoming,
-                        outgoing,
-                    });
-                }
-                break;
-            }
-
-            default:
-            // no-op
-        }
-    }
-
-    @throttle
-    private async refresh(): Promise<void> {
-        const nextCheckTime = new Date(
-            Date.now() + typedConfig.autoInOutIntervalMillis
-        );
-        this.repository.changeAutoInoutState({ nextCheckTime });
-
-        try {
-            await this.repository.countIncomingOutgoingAfterDelay();
-        } catch (err) {
-            if (
-                err instanceof HgError &&
-                (err.hgErrorCode === HgErrorCodes.AuthenticationFailed ||
-                    err.hgErrorCode === HgErrorCodes.RepositoryIsUnrelated ||
-                    err.hgErrorCode === HgErrorCodes.RepositoryDefaultNotFound)
-            ) {
-                this.disable();
-            }
-        }
-    }
-
-    dispose(): void {
+    try {
+      await this.repository.countIncomingOutgoingAfterDelay();
+    } catch (err) {
+      if (
+        err instanceof HgError &&
+        (err.hgErrorCode === HgErrorCodes.AuthenticationFailed ||
+          err.hgErrorCode === HgErrorCodes.RepositoryIsUnrelated ||
+          err.hgErrorCode === HgErrorCodes.RepositoryDefaultNotFound)
+      ) {
         this.disable();
-        this.disposables.forEach((d) => d.dispose());
+      }
     }
+  }
+
+  dispose(): void {
+    this.disable();
+    this.disposables.forEach((d) => d.dispose());
+  }
 }
