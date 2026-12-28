@@ -8,6 +8,7 @@ import { CommandCenter } from '../commands';
 import { Hg } from '../hg';
 import * as main from '../main';
 import { Repository } from '../repository';
+import { isSameOrInside } from '../util';
 
 suite('Smaller fixes', () => {
   let hg: Hg;
@@ -136,5 +137,21 @@ suite('Smaller fixes', () => {
     assert.strictEqual(detect([nested]), true);
     assert.strictEqual(detect([tempDir()]), false);
     assert.strictEqual(detect([]), false);
+  });
+
+  test('recognises paths inside a folder', () => {
+    const posix = (parent: string, child: string) =>
+      isSameOrInside(parent, child, path.posix);
+    assert.ok(posix('/repo', '/repo'));
+    assert.ok(posix('/repo', '/repo/a/b'));
+    assert.ok(posix('/repo', '/repo/..name'));
+    assert.ok(!posix('/repo', '/repo-other/a'));
+    assert.ok(!posix('/repo', '/'));
+
+    const win32 = (parent: string, child: string) =>
+      isSameOrInside(parent, child, path.win32);
+    assert.ok(win32('C:\\repo', 'c:\\repo\\a'));
+    assert.ok(!win32('C:\\repo', 'd:\\repo\\a'));
+    assert.ok(!win32('C:\\repo', 'c:\\other'));
   });
 });

@@ -5,6 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event } from 'vscode';
+import * as nodePath from 'path';
 import { dirname } from 'path';
 import * as fs from 'fs';
 import * as tmp from 'tmp';
@@ -225,6 +226,23 @@ async function createTempFile(): Promise<{
   });
 
   return { fsPath, dispose };
+}
+
+/**
+ * Is `child` the same as, or inside, `parent`? Unlike comparing strings, this
+ * ignores case on Windows, where VS Code has `c:\` but hg has `C:\`.
+ */
+export function isSameOrInside(
+  parent: string,
+  child: string,
+  { relative, isAbsolute, sep }: nodePath.PlatformPath = nodePath,
+): boolean {
+  const relativePath = relative(parent, child);
+  return (
+    relativePath !== '..' &&
+    !relativePath.startsWith(`..${sep}`) &&
+    !isAbsolute(relativePath) // on another drive
+  );
 }
 
 export function asciiOnly(text: string): boolean {

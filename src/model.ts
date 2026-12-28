@@ -54,6 +54,7 @@ import {
   groupBy,
   partition,
   delay,
+  isSameOrInside,
 } from './util';
 import { memoize, throttle, debounce, sequentialize } from './decorators';
 import * as path from 'path';
@@ -115,10 +116,6 @@ export interface OriginalResourceChangeEvent {
 
 interface OpenRepository extends Disposable {
   repository: Repository;
-}
-
-function isParent(parent: string, child: string): boolean {
-  return child.startsWith(parent);
 }
 
 export class Model implements Disposable {
@@ -282,7 +279,7 @@ export class Model implements Disposable {
       .filter(
         (r) =>
           !(workspace.workspaceFolders || []).some((f) =>
-            isParent(f.uri.fsPath, r!.repository.root),
+            isSameOrInside(f.uri.fsPath, r!.repository.root),
           ),
       ) as OpenRepository[];
 
@@ -436,12 +433,7 @@ export class Model implements Disposable {
       const resourcePath = hint.fsPath;
 
       for (const liveRepository of this.openRepositories) {
-        const relativePath = path.relative(
-          liveRepository.repository.root,
-          resourcePath,
-        );
-
-        if (!/^\.\./.test(relativePath)) {
+        if (isSameOrInside(liveRepository.repository.root, resourcePath)) {
           return liveRepository;
         }
       }

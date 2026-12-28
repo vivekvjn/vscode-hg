@@ -43,6 +43,7 @@ import {
   delay,
   groupBy,
   partition,
+  isSameOrInside,
 } from './util';
 import { memoize, throttle, debounce, sequentialize } from './decorators';
 import { StatusBarCommands } from './statusbar';
@@ -518,9 +519,8 @@ export class Repository implements IDisposable {
       fsWatcher.onDidCreate,
       fsWatcher.onDidDelete,
     );
-    const onRepositoryChange = filterEvent(
-      onWorkspaceChange,
-      (uri) => !/^\.\./.test(path.relative(repository.root, uri.fsPath)),
+    const onRepositoryChange = filterEvent(onWorkspaceChange, (uri) =>
+      isSameOrInside(repository.root, uri.fsPath),
     );
     const onRelevantRepositoryChange = filterEvent(
       onRepositoryChange,
@@ -1212,7 +1212,7 @@ export class Repository implements IDisposable {
 
   repositoryContains(uri: Uri): boolean {
     if (uri.fsPath) {
-      return uri.fsPath.startsWith(this.repository.root);
+      return isSameOrInside(this.repository.root, uri.fsPath);
     }
     return true;
   }

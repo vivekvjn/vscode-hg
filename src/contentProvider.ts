@@ -16,7 +16,7 @@ import { debounce, throttle } from './decorators';
 import { Model, ModelChangeEvent, OriginalResourceChangeEvent } from './model';
 import { readFile } from 'fs';
 import * as vscode from 'vscode';
-import { filterEvent, eventToPromise } from './util';
+import { filterEvent, eventToPromise, isSameOrInside } from './util';
 import { fromHgUri, toHgUri } from './uri';
 
 interface CacheRow {
@@ -88,7 +88,7 @@ export class HgContentProvider {
       const fsPath = uri.fsPath;
 
       for (const root of this.changedRepositoryRoots) {
-        if (fsPath.startsWith(root)) {
+        if (isSameOrInside(root, fsPath)) {
           this._onDidChange.fire(uri);
           return;
         }
