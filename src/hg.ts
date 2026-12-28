@@ -174,52 +174,11 @@ export class HgFinder {
   }
 
   private findHgDarwin(): Promise<IHg> {
-    return this.findTortoiseHgDarwin(
-      '/Applications/TortoiseHg.app/Contents/Resources',
-    )
+    // VS Code doesn't have the shell's PATH when it is opened from the Dock
+    return this.findSpecificHg('/Applications/TortoiseHg.app/Contents/MacOS/hg')
       .then(undefined, () => this.findSpecificHg('/opt/homebrew/bin/hg'))
-      .then(undefined, () => this.findHgDarwinUsingWhich());
-  }
-
-  private findTortoiseHgDarwin(base: string): Promise<IHg> {
-    if (!base) {
-      return Promise.reject<IHg>('Not found');
-    }
-
-    return this.findSpecificHg(path.join(base, 'lib', 'python2.7', 'hg'));
-  }
-
-  private findHgDarwinUsingWhich(): Promise<IHg> {
-    return new Promise<IHg>((c, e) => {
-      cp.exec('which hg', (err, hgPathBuffer) => {
-        if (err) {
-          return e('hg not found');
-        }
-
-        const path = hgPathBuffer.toString().replace(/^\s+|\s+$/g, '');
-
-        const getVersion = (path: string) => {
-          // make sure hg executes
-          this.logAttempt(path);
-          cp.exec(
-            'hg --version',
-            { encoding: 'utf-8', env: { HGPLAIN: '' } },
-            (err, stdout) => {
-              if (err) {
-                return e('hg not found');
-              }
-
-              return c({
-                path,
-                version: parseVersion(stdout.trim()),
-              });
-            },
-          );
-        };
-
-        return getVersion(path);
-      });
-    });
+      .then(undefined, () => this.findSpecificHg('/usr/local/bin/hg'))
+      .then(undefined, () => this.findSpecificHg('hg'));
   }
 
   private findMercurialWin32(base: string | undefined): Promise<IHg> {
