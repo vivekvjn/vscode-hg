@@ -1729,5 +1729,6 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   dispose(): void {
     this.disposables = dispose(this.disposables);
+    this.repository.hg.close(this.repository.root);
   }
 }

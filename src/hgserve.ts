@@ -1,7 +1,6 @@
 import { spawn, ChildProcess } from 'child_process';
 import { interaction } from './interaction';
 import { EventEmitter } from 'vscode';
-// import { logger } from "./logger";
 
 export interface Deferred<T> {
   resolve: (c: T) => any;
@@ -18,86 +17,95 @@ export function defer<T>(): Deferred<T> {
   return deferred;
 }
 
-const defaults = {
-  hgOpts: ['serve', '--cmdserver', 'pipe'],
-};
-
 export interface IExecutionResult {
   exitCode: number;
   stdout: string;
   stderr: string;
 }
 
-interface PipelineCommand {
-  cmd: string;
-  args: string[];
-  result: Deferred<IExecutionResult>;
-}
+type Logger = (text: string) => void;
 
+/** An `hg serve --cmdserver pipe` process, which runs commands in one repository. */
 export class HgCommandServer {
-  private hgPath: string;
-  private config;
-  private serverProcess: ChildProcess | undefined;
-  private starting: boolean;
-  private encoding: BufferEncoding;
-  private capabilities;
-  private commandQueue: PipelineCommand[];
-  private stopWhenQueueEmpty: boolean;
+  private running = true;
+  private stopWhenQueueEmpty = false;
+  private commandQueue: Deferred<IExecutionResult>[] = [];
   private channelProcessor: ChannelProcessor;
 
   private constructor(
-    config = {},
-    private logger: (text: string) => void,
+    private serverProcess: ChildProcess,
+    private encoding: BufferEncoding,
+    private logger: Logger,
+    private onUnexpectedExit: () => void,
   ) {
-    // super();
-    this.config = { ...defaults, ...config };
-    this.commandQueue = [];
-    this.starting = false;
+    this.channelProcessor = new ChannelProcessor(encoding, async (body) => {
+      const response = await interaction.handleChoices(body);
+      if (this.running) {
+        await serverSendLineInput(serverProcess, encoding, response);
+      }
+    });
+    this.channelProcessor.event((result) => {
+      this.commandQueue.shift()?.resolve(result);
+      if (this.stopWhenQueueEmpty && this.commandQueue.length === 0) {
+        this.stop();
+      }
+    });
+
+    serverProcess.stdout!.on('data', (data: Buffer) =>
+      this.channelProcessor.consume(data),
+    );
+    serverProcess.stderr!.on('data', (data: Buffer) => logger(`${data}`));
+    // without a listener, writing to a dead server would be an uncaught error
+    serverProcess.stdin!.on('error', (e) => logger(`cmdserve: ${e}\n`));
+    serverProcess.on('exit', (code) => this.handleExit(code));
   }
 
-  /** Static constructor */
+  /**
+   * Starts a server for the repository at `repository`.
+   * `onUnexpectedExit` is called if it later exits without stop() being called.
+   */
   public static async start(
     hgPath: string,
     repository: string,
-    logger: (text: string) => void,
+    logger: Logger,
+    onUnexpectedExit: () => void = () => {},
   ): Promise<HgCommandServer> {
-    const config = {
-      hgOpts: [
-        '--config',
-        'ui.interactive=True',
-        'serve',
-        '--cmdserver',
-        'pipe',
-        '--cwd',
-        repository,
-      ],
-    };
-    const commandServer = new HgCommandServer(config, logger);
-    return await commandServer.start(hgPath);
-  }
-
-  /** Start the command server at a specified directory (path must already be an hg repository) */
-  private async start(hgPath: string): Promise<HgCommandServer> {
-    this.hgPath = hgPath;
-    this.serverProcess = await this.spawnCommandServerProcess(hgPath);
-    const lineInputHandler = async (body: string, _limit: number) => {
-      const response = await interaction.handleChoices(body);
-      if (this.serverProcess) {
-        serverSendLineInput(this.serverProcess, this.encoding, response);
-      }
-    };
-
-    this.channelProcessor = new ChannelProcessor(
-      this.encoding,
-      lineInputHandler,
+    const serverProcess = spawn(
+      hgPath,
+      ['--config', 'ui.interactive=True', 'serve', '--cmdserver', 'pipe'],
+      {
+        cwd: repository,
+        env: {
+          HGENCODING: 'UTF-8', // allow user's env to overwrite this
+          ...process.env,
+          HGPLAIN: '',
+          LC_ALL: 'en_US.UTF-8',
+          LANG: 'en_US.UTF-8',
+        },
+      },
     );
-    this.attachListeners();
-    return this;
+
+    try {
+      const hello = await readHello(serverProcess);
+      const { capabilities, encoding } = parseHello(hello);
+      if (!capabilities.includes('runcommand')) {
+        throw new Error('runcommand not available');
+      }
+      return new HgCommandServer(
+        serverProcess,
+        Buffer.isEncoding(encoding) ? encoding : 'utf8',
+        logger,
+        onUnexpectedExit,
+      );
+    } catch (e) {
+      serverProcess.kill();
+      throw e;
+    }
   }
 
-  /**	Stop the current command server process from running */
-  public stop(force?: boolean): void {
-    if (!this.serverProcess) {
+  /** Stops the server, by default after the commands it has been sent. */
+  public stop(force?: boolean) {
+    if (!this.running) {
       return;
     }
 
@@ -106,161 +114,93 @@ export class HgCommandServer {
       return;
     }
 
-    try {
-      this.serverProcess.removeAllListeners('exit');
-      this.serverProcess.stdout.removeAllListeners('data');
-      this.serverProcess.stderr.removeAllListeners('data');
-      this.serverProcess.stdin.end();
-    } catch (e) {
-      this.logger(`Failed to remove cmdserve listeners: ${e}`);
-      // logger.error(`Failed to remove cmdserve listeners: ${e}`);
-    } finally {
-      this.serverProcess = undefined;
-    }
+    this.running = false;
+    this.serverProcess.stdin!.end();
+    this.rejectQueue();
   }
 
   /** Run a command */
   public runcommand(...args: string[]): Promise<IExecutionResult> {
-    return this.enqueueCommand('runcommand', ...args);
-  }
-
-  /** Enqueue a command  */
-  private enqueueCommand(
-    cmd: string,
-    ...args: string[]
-  ): Promise<IExecutionResult> {
-    if (this.serverProcess) {
-      const command: PipelineCommand = {
-        cmd,
-        args,
-        result: defer<IExecutionResult>(),
-      };
-      this.commandQueue.push(command);
-      serverSendCommand(this.serverProcess, this.encoding, cmd, args);
-      return command.result.promise;
+    if (!this.running) {
+      return Promise.reject(new Error('hg command server is not running'));
     }
 
-    return Promise.reject('HGCommandServer is not started');
+    const result = defer<IExecutionResult>();
+    this.commandQueue.push(result);
+    serverSendCommand(this.serverProcess, this.encoding, 'runcommand', args);
+    return result.promise;
   }
 
-  private dequeueCommand(): PipelineCommand | undefined {
-    return this.commandQueue.shift();
-  }
-
-  /** Spawn the hg cmdserver as a child process */
-  private spawnCommandServerProcess(path: string): Promise<ChildProcess> {
-    return new Promise<ChildProcess>((c, e) => {
-      this.starting = true;
-      const cp = this.spawnHgServer(path);
-
-      const stream = new StreamReader();
-
-      cp.stdout.once('data', async (data: Buffer) => {
-        stream.write(data);
-
-        const _chan = await stream.readChar();
-        const length = await stream.readInt();
-        const body = await stream.readString(length, 'ascii');
-        const { capabilities, encoding } =
-          this.parseCapabilitiesAndEncoding(body);
-        this.capabilities = capabilities;
-        this.encoding = encoding as BufferEncoding;
-
-        this.starting = false;
-
-        if (!capabilities.includes('runcommand')) {
-          return e('runcommand not available');
-        }
-
-        c(cp);
-      });
-      cp.stderr.on('data', (data) => {
-        if (this.starting) {
-          return e(data);
-        }
-        return this.handleServerError(data);
-      });
-      cp.on('exit', (_code) => {
-        if (cp) {
-          cp.removeAllListeners('exit');
-        }
-      });
-    });
-  }
-
-  private spawnHgServer(path) {
-    const processEnv = { HGENCODING: 'UTF-8', ...process.env };
-    const spawnOpts = {
-      env: processEnv,
-      cwd: path || process.cwd(),
-    };
-    return spawn('hg', this.config.hgOpts, spawnOpts);
-  }
-
-  /** Parse the capabilities and encoding when the cmd server starts up */
-  parseCapabilitiesAndEncoding(data: string): {
-    capabilities: string[];
-    encoding: string;
-  } {
-    let matches = /capabilities: (.*?)\nencoding: (.*?)$/.exec(data);
-    if (!matches) {
-      matches = /capabilities: (.*?)\nencoding: (.*?)\n(.*?)$/g.exec(data);
-    }
-
-    if (!matches) {
-      throw new Error('Unable to parse capabilities: ' + data);
-    }
-
-    const [_, caps, encoding] = matches;
-    return {
-      capabilities: caps.split(' '),
-      encoding: encoding,
-    };
-  }
-
-  handleServerError(data: any): void {
-    console.error(data);
-    // return this.emit("error", data);
-  }
-
-  /*
-      Send the raw command strings to the cmdserver over `stdin`
-     */
-
-  /** Parse the Channel information, emit an event on the channel with the data. */
-  async attachListeners(): Promise<void> {
-    const { serverProcess } = this;
-    if (!serverProcess) {
+  private handleExit(code: number | null) {
+    if (!this.running) {
       return;
     }
 
-    serverProcess.on('exit', (code) => {
-      this.logger(`hg command server was closed unexpectedly: ${code}\n`);
-      this.stop(true);
-      this.start(this.hgPath);
-    });
+    this.running = false;
+    this.logger(`hg command server was closed unexpectedly: ${code}\n`);
+    this.rejectQueue();
+    this.onUnexpectedExit();
+  }
 
-    serverProcess.stdout.on('data', (data: Buffer) => {
-      this.channelProcessor.consume(data);
-    });
-
-    this.channelProcessor.event((result) => {
-      const command = this.dequeueCommand();
-      if (command) {
-        command.result.resolve(result);
-      }
-
-      if (this.stopWhenQueueEmpty && this.commandQueue.length === 0) {
-        this.stop();
-      }
-    });
+  private rejectQueue() {
+    const queue = this.commandQueue;
+    this.commandQueue = [];
+    queue.forEach((c) => c.reject(new Error('hg command server was closed')));
   }
 }
 
+/** Reads the message that the server sends when it starts. */
+function readHello(serverProcess: ChildProcess): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const stream = new StreamReader();
+    const onData = (data: Buffer) => stream.write(data);
+    const errors: Buffer[] = [];
+    const onError = (data: Buffer) => errors.push(data);
+    const onExit = (code: number | null) =>
+      reject(
+        new Error(
+          `hg command server exited with code ${code}: ${Buffer.concat(errors)}`,
+        ),
+      );
+
+    serverProcess.stdout!.on('data', onData);
+    serverProcess.stderr!.on('data', onError);
+    serverProcess.on('error', reject);
+    serverProcess.on('exit', onExit);
+
+    const read = async () => {
+      await stream.readChar(); // channel
+      const length = await stream.readInt();
+      const body = await stream.readString(length, 'ascii');
+      serverProcess.stdout!.removeListener('data', onData);
+      serverProcess.stderr!.removeListener('data', onError);
+      serverProcess.removeListener('exit', onExit);
+      resolve(body);
+    };
+    read().catch(reject);
+  });
+}
+
+/** Parses the "name: value" lines of the server's first message. */
+export function parseHello(hello: string): {
+  capabilities: string[];
+  encoding: string;
+} {
+  const capabilities = /^capabilities: (.*)$/m.exec(hello);
+  const encoding = /^encoding: (.*)$/m.exec(hello);
+  if (!capabilities || !encoding) {
+    throw new Error('Unable to parse capabilities: ' + hello);
+  }
+
+  return {
+    capabilities: capabilities[1].trim().split(' '),
+    encoding: encoding[1].trim(),
+  };
+}
+
 class ChannelProcessor extends EventEmitter<IExecutionResult> {
-  private errorBuffers: (string | Buffer)[];
-  private outputBodies: string[];
-  private errorBodies: string[];
+  private outputBodies: Buffer[];
+  private errorBodies: Buffer[];
   private exitCode: number | undefined;
   private input: StreamReader;
 
@@ -280,9 +220,13 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
 
   private reset() {
     this.errorBodies = [];
-    this.errorBuffers = [];
     this.outputBodies = [];
     this.exitCode = undefined;
+  }
+
+  // a character can be split over two messages, so join before decoding
+  private decode(bodies: Buffer[]): string {
+    return Buffer.concat(bodies).toString(this.encoding);
   }
 
   private async process() {
@@ -291,35 +235,31 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
       const length = await this.input.readInt();
 
       switch (chan) {
-        case RESULT_CHANNEL: {
+        case RESULT_CHANNEL:
           this.exitCode = await this.input.readInt();
           // logger.info(`hgserve:r:${this.exitCode}`);
           break;
-        }
 
-        case LINE_CHANNEL: {
-          const body = this.outputBodies.join('');
+        case LINE_CHANNEL:
+          const body = this.decode(this.outputBodies);
           // logger.info(`hgserve:L:${body}`);
           await this.lineInputHandler(body, length);
           break;
-        }
 
-        case OUTPUT_CHANNEL: {
-          const outputBody = await this.input.readString(length, this.encoding);
+        case OUTPUT_CHANNEL:
+          const outputBody = await this.input.read(length);
           this.outputBodies.push(outputBody);
           break;
-        }
 
-        case ERROR_CHANNEL: {
-          const errorBody = await this.input.readString(length, this.encoding);
+        case ERROR_CHANNEL:
+          const errorBody = await this.input.read(length);
           this.errorBodies.push(errorBody);
           break;
-        }
       }
 
       if (this.exitCode !== undefined) {
-        const stdout = this.outputBodies.join('');
-        const stderr = this.errorBodies.join('');
+        const stdout = this.decode(this.outputBodies);
+        const stderr = this.decode(this.errorBodies);
         const result = <IExecutionResult>{
           stdout,
           stderr,
@@ -370,6 +310,10 @@ class StreamReader {
     return buffer.readUInt32BE(0);
   }
 
+  public read(length: number): Promise<Buffer> {
+    return length ? this.readBuffer(length) : Promise.resolve(Buffer.alloc(0));
+  }
+
   public async readString(
     length: number,
     encoding: BufferEncoding,
@@ -416,49 +360,42 @@ class StreamReader {
 const UINT32_SIZE = 4;
 const UINT8_SIZE = 1;
 
-async function serverSendCommand(
+/** A length-prefixed block. The length is in bytes, not characters. */
+function lengthPrefixed(data: Buffer): Buffer {
+  const length = Buffer.alloc(UINT32_SIZE);
+  length.writeUInt32BE(data.byteLength, 0);
+  return Buffer.concat([length, data]);
+}
+
+function serverSendCommand(
   server: ChildProcess,
   encoding: BufferEncoding,
   cmd: string,
-  args: string[] = [],
-) {
-  if (!server) {
-    throw new Error('Must start the command server before issuing commands');
-  }
-  const cmdLength = cmd.length + 1;
-  const argsJoined = args.join('\0');
-  const argsJoinedLength = argsJoined.length;
-  const totalBufferSize = cmdLength + UINT32_SIZE + argsJoinedLength;
-  const buffer = Buffer.alloc(totalBufferSize);
-  buffer.write(cmd + '\n', 0, cmdLength, encoding);
-  buffer.writeUInt32BE(argsJoinedLength, cmdLength);
-  buffer.write(argsJoined, cmdLength + UINT32_SIZE, argsJoinedLength, encoding);
-  // logger.info(`hgserve:stdin:\\0${cmd}\\n${argsJoinedLength}${argsJoined}`);
-  await writeBufferToStdIn(server, buffer);
+  args: string[],
+): Promise<void> {
+  return writeToStdin(
+    server,
+    Buffer.concat([
+      Buffer.from(`${cmd}\n`, 'ascii'),
+      lengthPrefixed(Buffer.from(args.join('\0'), encoding)),
+    ]),
+  );
 }
 
-async function serverSendLineInput(
+function serverSendLineInput(
   server: ChildProcess,
   encoding: BufferEncoding,
   text: string,
-) {
-  if (!server) {
-    throw new Error('Must start the command server before issuing commands');
-  }
-  const textLength = text.length + 1;
-  const totalBufferSize = textLength + UINT32_SIZE;
-  const buffer = Buffer.alloc(totalBufferSize);
-  buffer.writeUInt32BE(textLength, 0);
-  buffer.write(`${text}\n`, UINT32_SIZE, textLength, 'ascii');
-  // logger.info(`hgserve:stdin:${text}\n`);
-  await writeBufferToStdIn(server, buffer);
+): Promise<void> {
+  return writeToStdin(
+    server,
+    lengthPrefixed(Buffer.from(`${text}\n`, encoding)),
+  );
 }
 
-function writeBufferToStdIn(
-  server: ChildProcess,
-  buffer: Buffer,
-): Promise<any> {
-  return new Promise((c, _e) => server.stdin.write(buffer, c));
+// a failed write is reported by stdin's error event and the server's exit
+function writeToStdin(server: ChildProcess, buffer: Buffer): Promise<void> {
+  return new Promise((c) => server.stdin!.write(buffer, () => c()));
 }
 
 const LINE_CHANNEL = 'L';

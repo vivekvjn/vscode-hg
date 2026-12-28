@@ -445,14 +445,20 @@ export const HgErrorCodes = {
   ShelveConflict: 'ShelveConflict',
 };
 
+interface ServerEntry {
+  server?: HgCommandServer; // undefined while it is starting
+}
+
+const MIN_SERVER_UPTIME_MILLIS = 10 * 1000;
+
 export class Hg {
   private hgPath: string;
   private version: string;
-  private server: HgCommandServer | undefined;
+  private servers = new Map<string, ServerEntry>(); // by repository root
   private instrumentEnabled: boolean;
   private useServer: boolean;
   private disposables: Disposable[] = [];
-  private openRepository: Repository | undefined;
+  private openRoots = new Set<string>();
 
   private _onOutput = new EventEmitter<string>();
   get onOutput(): Event<string> {
@@ -472,43 +478,85 @@ export class Hg {
     this.onConfigurationChange();
   }
 
-  async onConfigurationChange(forceServerRestart?: boolean): Promise<void> {
+  onConfigurationChange(forceServerRestart?: boolean) {
     const hgConfig = workspace.getConfiguration('hg');
-    const wasUsingServer = this.useServer;
-    const useServer = hgConfig.get<string>('commandMode') === 'server';
-    this.useServer = useServer;
+    this.useServer = hgConfig.get<string>('commandMode') === 'server';
 
-    if (this.server && (!useServer || forceServerRestart)) {
-      this.server.stop();
-      this.server = undefined;
-      this.log('cmdserve stopped\n');
+    if (!this.useServer || forceServerRestart) {
+      [...this.servers.keys()].forEach((root) => this.stopServer(root));
     }
 
-    if (useServer && (!wasUsingServer || forceServerRestart)) {
-      if (this.openRepository !== undefined) {
-        this.server = await this.startServer(this.openRepository.root);
+    if (this.useServer) {
+      this.openRoots.forEach((root) => this.startServer(root));
+    }
+  }
+
+  /** Starts a server for the repository. Until it is ready, commands run without it. */
+  private async startServer(root: string): Promise<void> {
+    if (this.servers.has(root)) {
+      return;
+    }
+
+    const entry: ServerEntry = {};
+    const isCurrent = () => this.servers.get(root) === entry;
+    this.servers.set(root, entry);
+
+    try {
+      const startTime = Date.now();
+      const server = await HgCommandServer.start(
+        this.hgPath,
+        root,
+        (text) => this.log(text),
+        () => {
+          if (isCurrent()) {
+            this.servers.delete(root);
+            // don't keep restarting a server that can't stay up
+            if (Date.now() - startTime > MIN_SERVER_UPTIME_MILLIS) {
+              this.startServer(root);
+            }
+          }
+        },
+      );
+
+      if (isCurrent()) {
+        entry.server = server;
+        this.log('cmdserve started\n');
+      } else {
+        server.stop();
+      }
+    } catch (e) {
+      this.log(`cmdserve failed to start, so not using it: ${e}\n`);
+      if (isCurrent()) {
+        this.servers.delete(root);
       }
     }
   }
 
-  async startServer(repositoryRoot: string): Promise<HgCommandServer> {
-    const hgFolderPath = path.dirname(this.hgPath);
-    const logger = this.log.bind(this);
-    const server = await HgCommandServer.start(
-      hgFolderPath,
-      repositoryRoot,
-      logger,
-    );
-    logger('cmdserve started\n');
-    return server;
+  private stopServer(root: string) {
+    const entry = this.servers.get(root);
+    this.servers.delete(root);
+    if (entry && entry.server) {
+      entry.server.stop();
+      this.log('cmdserve stopped\n');
+    }
   }
 
   open(repository: string): Repository {
+    this.openRoots.add(repository);
     if (this.useServer) {
-      this.startServer(repository).then((server) => (this.server = server));
+      this.startServer(repository);
     }
-    this.openRepository = new Repository(this, repository);
-    return this.openRepository;
+    return new Repository(this, repository);
+  }
+
+  close(repository: string) {
+    this.openRoots.delete(repository);
+    this.stopServer(repository);
+  }
+
+  dispose() {
+    [...this.openRoots].forEach((root) => this.close(root));
+    dispose(this.disposables);
   }
 
   async init(repository: string): Promise<void> {
@@ -565,8 +613,10 @@ export class Hg {
     const startTimeHR = process.hrtime();
 
     let result: IExecutionResult<string>;
-    if (this.server) {
-      result = await this.runServerCommand(this.server, args, options);
+    // a server can only run commands in its own repository
+    const entry = this.servers.get(options.cwd);
+    if (entry && entry.server && !options.input) {
+      result = await this.runServerCommand(entry.server, args, options);
     } else {
       const child = this.spawn(args, options);
       if (options.input) {

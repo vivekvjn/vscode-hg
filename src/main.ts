@@ -46,7 +46,7 @@ async function init(
     enableInstrumentation,
   });
   const model = new Model(hg);
-  disposables.push(model);
+  disposables.push(model, hg);
 
   const onRepository = () =>
     commands.executeCommand(
