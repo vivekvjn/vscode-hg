@@ -7,7 +7,6 @@
 import {
   Uri,
   commands,
-  scm,
   Disposable,
   window,
   workspace,
@@ -797,7 +796,7 @@ export class CommandCenter {
     repository: Repository,
     opts?: CommitOptions,
   ): Promise<void> {
-    const message = scm.inputBox.value;
+    const message = repository.sourceControl.inputBox.value;
     const didCommit = await this.smartCommit(
       repository,
       () => interaction.inputCommitMessage(message),
@@ -805,7 +804,7 @@ export class CommandCenter {
     );
 
     if (message && didCommit) {
-      scm.inputBox.value = '';
+      repository.sourceControl.inputBox.value = '';
     }
   }
 
@@ -822,7 +821,7 @@ export class CommandCenter {
     );
 
     if (didCommit) {
-      scm.inputBox.value = '';
+      repository.sourceControl.inputBox.value = '';
     }
   }
 
@@ -852,7 +851,8 @@ export class CommandCenter {
         await repository.rollback(false, rollback); // real-thing
 
         if (rollback.kind === 'commit' && rollback.commitDetails) {
-          scm.inputBox.value = rollback.commitDetails.message;
+          repository.sourceControl.inputBox.value =
+            rollback.commitDetails.message;
           this.focusScm();
         }
       }
@@ -884,14 +884,16 @@ export class CommandCenter {
         );
         if (refs.length === 0) {
           // no current bookmarks, so fall back to warnings
-          (await interaction.checkThenWarnOutstandingMerge(
+          const warned = await interaction.checkThenWarnOutstandingMerge(
             repository,
             WarnScenario.Update,
-          )) ||
-            (await interaction.checkThenWarnUnclean(
+          );
+          if (!warned) {
+            await interaction.checkThenWarnUnclean(
               repository,
               WarnScenario.Update,
-            ));
+            );
+          }
           return;
         }
       } else {
@@ -1078,7 +1080,7 @@ export class CommandCenter {
         );
 
         if (didCommit) {
-          scm.inputBox.value = '';
+          repository.sourceControl.inputBox.value = '';
         }
       }
     } catch (e) {
@@ -1163,7 +1165,7 @@ export class CommandCenter {
     const chosenPath = await interaction.pickRemotePath(paths);
     if (chosenPath) {
       const pushOptions = await repository.createPushOptions();
-      repository.push(chosenPath, pushOptions);
+      await repository.push(chosenPath, pushOptions);
     }
   }
 
@@ -1189,7 +1191,7 @@ export class CommandCenter {
 
   @command('hg.log', { repository: true })
   async log(repository: Repository) {
-    interaction.presentLogSourcesMenu(
+    await interaction.presentLogSourcesMenu(
       this.createLogMenuAPI(repository),
       typedConfig.useBookmarks,
     );
@@ -1197,7 +1199,7 @@ export class CommandCenter {
 
   @command('hg.logBranch', { repository: true })
   async logBranch(repository: Repository) {
-    interaction.presentLogMenu(
+    await interaction.presentLogMenu(
       CommitSources.Branch,
       { branch: '.' },
       typedConfig.useBookmarks,
@@ -1207,7 +1209,7 @@ export class CommandCenter {
 
   @command('hg.logDefault', { repository: true })
   async logDefault(repository: Repository) {
-    interaction.presentLogMenu(
+    await interaction.presentLogMenu(
       CommitSources.Branch,
       { branch: 'default' },
       typedConfig.useBookmarks,
@@ -1217,7 +1219,7 @@ export class CommandCenter {
 
   @command('hg.logRepo', { repository: true })
   async logRepo(repository: Repository) {
-    interaction.presentLogMenu(
+    await interaction.presentLogMenu(
       CommitSources.Repo,
       {},
       typedConfig.useBookmarks,
@@ -1300,7 +1302,7 @@ export class CommandCenter {
           return;
         }
       }
-      repository.setBookmark(bookmarkName, { force: alreadyExists });
+      await repository.setBookmark(bookmarkName, { force: alreadyExists });
     }
   }
 
@@ -1319,7 +1321,7 @@ export class CommandCenter {
     ) as Bookmark[];
     const bookmark = await interaction.pickBookmarkToRemove(existingBookmarks);
     if (bookmark) {
-      repository.removeBookmark(bookmark.name);
+      await repository.removeBookmark(bookmark.name);
     }
   }
 

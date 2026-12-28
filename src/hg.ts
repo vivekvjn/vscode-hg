@@ -4,37 +4,23 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 import * as cp from 'child_process';
 import {
   assign,
-  uniqBy,
   groupBy,
-  denodeify,
   IDisposable,
   toDisposable,
   dispose,
   mkdirp,
   asciiOnly,
   writeStringToTempFile,
-  log,
 } from './util';
-import {
-  EventEmitter,
-  Event,
-  OutputChannel,
-  workspace,
-  Disposable,
-} from 'vscode';
+import { EventEmitter, Event, workspace, Disposable } from 'vscode';
 import * as nls from 'vscode-nls';
 import { HgCommandServer } from './hgserve';
-import { activate } from './main';
 
 const localize = nls.loadMessageBundle();
-const readdir = denodeify<string[]>(fs.readdir);
-const readfile = denodeify<string>(fs.readFile);
 
 export interface IHg {
   path: string;
@@ -276,14 +262,18 @@ export async function exec(child: cp.ChildProcess): Promise<IExecutionResult> {
       once(child, 'exit', c);
     }),
     new Promise<string>((c) => {
-      const buffers: string[] = [];
+      const buffers: Buffer[] = [];
       on(child.stdout, 'data', (b) => buffers.push(b));
-      once(child.stdout, 'close', () => c(buffers.join('')));
+      once(child.stdout, 'close', () =>
+        c(Buffer.concat(buffers).toString('utf8')),
+      );
     }),
     new Promise<string>((c) => {
-      const buffers: string[] = [];
+      const buffers: Buffer[] = [];
       on(child.stderr, 'data', (b) => buffers.push(b));
-      once(child.stderr, 'close', () => c(buffers.join('')));
+      once(child.stderr, 'close', () =>
+        c(Buffer.concat(buffers).toString('utf8')),
+      );
     }),
   ]);
 
@@ -391,14 +381,20 @@ export const HgErrorCodes = {
   DefaultRepositoryNotConfigured: 'DefaultRepositoryNotConfigured',
 };
 
+interface ServerEntry {
+  server?: HgCommandServer; // undefined while it is starting
+}
+
+const MIN_SERVER_UPTIME_MILLIS = 10 * 1000;
+
 export class Hg {
   private hgPath: string;
   private version: string;
-  private server: HgCommandServer | undefined;
+  private servers = new Map<string, ServerEntry>(); // by repository root
   private instrumentEnabled: boolean;
   private useServer: boolean;
   private disposables: Disposable[] = [];
-  private openRepository: Repository | undefined;
+  private openRoots = new Set<string>();
 
   private _onOutput = new EventEmitter<string>();
   get onOutput(): Event<string> {
@@ -418,43 +414,85 @@ export class Hg {
     this.onConfigurationChange();
   }
 
-  async onConfigurationChange(forceServerRestart?: boolean) {
+  onConfigurationChange(forceServerRestart?: boolean) {
     const hgConfig = workspace.getConfiguration('hg');
-    const wasUsingServer = this.useServer;
-    const useServer = hgConfig.get<string>('commandMode') === 'server';
-    this.useServer = useServer;
+    this.useServer = hgConfig.get<string>('commandMode') === 'server';
 
-    if (this.server && (!useServer || forceServerRestart)) {
-      this.server.stop();
-      this.server = undefined;
-      this.log('cmdserve stopped\n');
+    if (!this.useServer || forceServerRestart) {
+      [...this.servers.keys()].forEach((root) => this.stopServer(root));
     }
 
-    if (useServer && (!wasUsingServer || forceServerRestart)) {
-      if (this.openRepository !== undefined) {
-        this.server = await this.startServer(this.openRepository.root);
+    if (this.useServer) {
+      this.openRoots.forEach((root) => this.startServer(root));
+    }
+  }
+
+  /** Starts a server for the repository. Until it is ready, commands run without it. */
+  private async startServer(root: string): Promise<void> {
+    if (this.servers.has(root)) {
+      return;
+    }
+
+    const entry: ServerEntry = {};
+    const isCurrent = () => this.servers.get(root) === entry;
+    this.servers.set(root, entry);
+
+    try {
+      const startTime = Date.now();
+      const server = await HgCommandServer.start(
+        this.hgPath,
+        root,
+        (text) => this.log(text),
+        () => {
+          if (isCurrent()) {
+            this.servers.delete(root);
+            // don't keep restarting a server that can't stay up
+            if (Date.now() - startTime > MIN_SERVER_UPTIME_MILLIS) {
+              this.startServer(root);
+            }
+          }
+        },
+      );
+
+      if (isCurrent()) {
+        entry.server = server;
+        this.log('cmdserve started\n');
+      } else {
+        server.stop();
+      }
+    } catch (e) {
+      this.log(`cmdserve failed to start, so not using it: ${e}\n`);
+      if (isCurrent()) {
+        this.servers.delete(root);
       }
     }
   }
 
-  async startServer(repositoryRoot: string): Promise<HgCommandServer> {
-    const hgFolderPath = path.dirname(this.hgPath);
-    const logger = this.log.bind(this);
-    const server = await HgCommandServer.start(
-      hgFolderPath,
-      repositoryRoot,
-      logger,
-    );
-    logger('cmdserve started\n');
-    return server;
+  private stopServer(root: string) {
+    const entry = this.servers.get(root);
+    this.servers.delete(root);
+    if (entry && entry.server) {
+      entry.server.stop();
+      this.log('cmdserve stopped\n');
+    }
   }
 
   open(repository: string): Repository {
+    this.openRoots.add(repository);
     if (this.useServer) {
-      this.startServer(repository).then((server) => (this.server = server));
+      this.startServer(repository);
     }
-    this.openRepository = new Repository(this, repository);
-    return this.openRepository;
+    return new Repository(this, repository);
+  }
+
+  close(repository: string) {
+    this.openRoots.delete(repository);
+    this.stopServer(repository);
+  }
+
+  dispose() {
+    [...this.openRoots].forEach((root) => this.close(root));
+    dispose(this.disposables);
   }
 
   async init(repository: string): Promise<void> {
@@ -463,7 +501,8 @@ export class Hg {
   }
 
   async clone(url: string, parentPath: string): Promise<string> {
-    const folderName = url.replace(/^.*\//, '') || 'repository';
+    const folderName =
+      url.replace(/\/+$/, '').replace(/^.*\//, '') || 'repository';
     const folderPath = path.join(parentPath, folderName);
 
     await mkdirp(parentPath);
@@ -509,8 +548,10 @@ export class Hg {
     const startTimeHR = process.hrtime();
 
     let result: IExecutionResult;
-    if (this.server) {
-      result = await this.runServerCommand(this.server, args, options);
+    // a server can only run commands in its own repository
+    const entry = this.servers.get(options.cwd);
+    if (entry && entry.server && !options.input) {
+      result = await this.runServerCommand(entry.server, args, options);
     } else {
       const child = this.spawn(args, options);
       if (options.input) {
@@ -657,22 +698,6 @@ export class Repository {
 
     const result = await this.run(args, options);
     return result.stdout;
-  }
-
-  private async doBuffer(object: string): Promise<string> {
-    const child = this.stream(['show', object]);
-    const { exitCode, stdout } = await exec(child);
-
-    if (exitCode) {
-      return Promise.reject<string>(
-        new HgError({
-          message: 'Could not buffer object.',
-          exitCode,
-        }),
-      );
-    }
-
-    return stdout;
   }
 
   async add(paths?: string[]): Promise<void> {
@@ -855,20 +880,6 @@ export class Repository {
     }
   }
 
-  async undo(): Promise<void> {
-    await this.run(['clean', '-fd']);
-
-    try {
-      await this.run(['checkout', '--', '.']);
-    } catch (err) {
-      if (/did not match any file\(s\) known to hg\./.test(err.stderr || '')) {
-        return;
-      }
-
-      throw err;
-    }
-  }
-
   async rollback(dryRun?: boolean): Promise<HgRollbackDetails> {
     const args = ['rollback'];
 
@@ -925,36 +936,6 @@ export class Repository {
         message: '',
         affectedFiles: [],
       };
-    }
-  }
-
-  async revertFiles(treeish: string, paths: string[]): Promise<void> {
-    const result = await this.run(['branch']);
-    let args: string[];
-
-    // In case there are no branches, we must use rm --cached
-    if (!result.stdout) {
-      args = ['rm', '--cached', '-r', '--'];
-    } else {
-      args = ['reset', '-q', treeish, '--'];
-    }
-
-    if (paths && paths.length) {
-      args.push.apply(args, paths);
-    } else {
-      args.push('.');
-    }
-
-    try {
-      await this.run(args);
-    } catch (err) {
-      // In case there are merge conflicts to be resolved, hg reset will output
-      // some "needs merge" data. We try to get around that.
-      if (/([^:]+: needs merge\n)+/m.test(err.stdout || '')) {
-        return;
-      }
-
-      throw err;
     }
   }
 
@@ -1377,8 +1358,9 @@ export class Repository {
     follow,
     limit,
   }: LogEntryRepositoryOptions = {}): Promise<Commit[]> {
+    // Separated by \x1f, as names and messages can contain any printable character
     //                       0=rev|1=hash|2=date       |3=author       |4=brnch |5=bkmarks (\t delim)  |6=commit message
-    const templateFormat = `{rev}:{node}:{date|hgdate}:{author|person}:{branch}:{join(bookmarks,'\\t')}:{sub('[\\n\\r]+',' ',desc)}\\n`;
+    const templateFormat = `{rev}\x1f{node}\x1f{date|hgdate}\x1f{author|person}\x1f{branch}\x1f{join(bookmarks,'\\t')}\x1f{sub('[\\n\\r]+',' ',desc)}\\n`;
     const args = ['log', '-T', templateFormat];
 
     if (revQuery) {
@@ -1407,10 +1389,10 @@ export class Repository {
       .split('\n')
       .filter((line) => !!line)
       .map((line: string): Commit | null => {
-        const parts = line.split(':');
+        const parts = line.split('\x1f');
         const [revision, hash, hgDate, author, branch, tabDelimBookmarks] =
           parts;
-        const message = parts.slice(6).join(':');
+        const message = parts.slice(6).join('\x1f');
         const bookmarks = tabDelimBookmarks
           ? tabDelimBookmarks.split('\t')
           : [];

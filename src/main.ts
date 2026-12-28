@@ -19,6 +19,8 @@ import { HgFinder, Hg, IHg, HgFindAttemptLogger } from './hg';
 import { Model } from './model';
 import { CommandCenter } from './commands';
 import { HgContentProvider } from './contentProvider';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as nls from 'vscode-nls';
 import typedConfig from './config';
 
@@ -40,14 +42,22 @@ async function init(
   const enabled = typedConfig.enabled;
   const enableInstrumentation = typedConfig.instrumentation;
   const pathHint = typedConfig.path;
-  const info: IHg = await findHg(pathHint, outputChannel);
+  let info: IHg;
+  try {
+    info = await findHg(pathHint, outputChannel);
+  } catch (e) {
+    if (enabled && workspaceHasRepository()) {
+      warnHgNotFound(outputChannel);
+    }
+    throw e;
+  }
   const hg = new Hg({
     hgPath: info.path,
     version: info.version,
     enableInstrumentation,
   });
   const model = new Model(hg);
-  disposables.push(model);
+  disposables.push(model, hg);
 
   const onRepository = () =>
     commands.executeCommand(
@@ -106,6 +116,49 @@ export function activate(context: ExtensionContext) {
   );
 
   init(context, disposables).catch((err) => console.error(err));
+}
+
+/** Is a workspace folder in a repository? For when there is no hg to ask. */
+export function workspaceHasRepository(
+  folders = (workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+): boolean {
+  return folders.some((folder) => {
+    let dir = folder;
+    while (!fs.existsSync(path.join(dir, '.hg', 'requires'))) {
+      const parent = path.dirname(dir);
+      if (parent === dir) {
+        return false;
+      }
+      dir = parent;
+    }
+    return true;
+  });
+}
+
+async function warnHgNotFound(outputChannel: OutputChannel): Promise<void> {
+  const download = localize('download hg', 'Download Mercurial');
+  const settings = localize('set hg path', 'Set Path');
+  const showLog = localize('open hg log', 'Open Hg Log');
+  const choice = await window.showErrorMessage(
+    localize(
+      'hg not found',
+      'Mercurial (hg) was not found. Install it or set "hg.path", then reload the window.',
+    ),
+    download,
+    settings,
+    showLog,
+  );
+
+  if (choice === download) {
+    commands.executeCommand(
+      'vscode.open',
+      Uri.parse('https://www.mercurial-scm.org/'),
+    );
+  } else if (choice === settings) {
+    commands.executeCommand('workbench.action.openSettings', 'hg.path');
+  } else if (choice === showLog) {
+    outputChannel.show();
+  }
 }
 
 async function checkHgVersion(info: IHg): Promise<void> {
