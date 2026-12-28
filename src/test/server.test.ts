@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import { Hg } from '../hg';
 import { HgCommandServer, parseHello } from '../hgserve';
 import { findHg } from '../main';
+import { removeFolders } from './removeFolders';
 
 suite('Command server', () => {
   let hgPath: string;
@@ -62,9 +63,7 @@ suite('Command server', () => {
     await waitFor(() =>
       processes.every((p) => p.exitCode !== null || p.signalCode !== null),
     );
-    tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
-    );
+    await removeFolders(...tempDirs);
   });
 
   test('parses the first message with any extra lines', () => {

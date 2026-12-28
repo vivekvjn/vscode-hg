@@ -1379,12 +1379,12 @@ export class Repository implements IDisposable, QuickDiffProvider {
     });
   }
 
-  async showAsStream(ref: string, filePath: string): Promise<Buffer> {
+  async showBytes(ref: string, filePath: string): Promise<Buffer> {
     return this.run(Operation.Show, () => {
       const relativePath = path
         .relative(this.repository.root, filePath)
         .replace(/\\/g, '/');
-      return this.repository.catAsStream(relativePath, ref);
+      return this.repository.catBytes(relativePath, ref);
     });
   }
 

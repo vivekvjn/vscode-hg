@@ -929,7 +929,7 @@
             "%config.commandMode.cli%",
             "%config.commandMode.server%"
           ],
-          "default": "cli"
+          "default": "server"
         },
         "hg.countBadge": {
           "type": "string",

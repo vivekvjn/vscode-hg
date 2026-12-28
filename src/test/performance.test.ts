@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import { Hg } from '../hg';
 import * as main from '../main';
 import { Repository, Status } from '../repository';
+import { removeFolders } from './removeFolders';
 
 suite('Performance', () => {
   let hg: Hg;
@@ -54,12 +55,79 @@ suite('Performance', () => {
     disposables = [];
   });
 
-  teardown(() => {
+  teardown(async () => {
     disposables.forEach((d) => d.dispose());
     tempDirs.forEach((d) => hg.close(d));
-    tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 10 }),
-    );
+    await removeFolders(...tempDirs);
+  });
+
+  async function waitFor(condition: () => boolean, retry = () => {}) {
+    const deadline = Date.now() + 15000;
+    while (!condition()) {
+      assert.ok(Date.now() < deadline, 'timed out');
+      retry();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  test('uses a server by default', async () => {
+    const config = vscode.workspace.getConfiguration('hg');
+    assert.strictEqual(config.inspect('commandMode')!.defaultValue, 'server');
+  });
+
+  test('keeps commands that can take long out of the server', async () => {
+    const root = initRepo();
+    fs.writeFileSync(path.join(root, 'file'), 'one');
+    const repository = hg.open(root);
+    const used: string[] = [];
+    const runcommand = async (...args: string[]) => {
+      used.push(args[0]);
+      return { exitCode: 0, stdout: Buffer.of(), stderr: Buffer.of() };
+    };
+    (hg as any).servers.get(root).server = { runcommand, stop: () => {} };
+
+    await repository.getStatus();
+    await repository.run(['commit', '-A', '-m', 'one']);
+    await repository.countOutgoing().catch(() => {});
+    await repository.countIncoming().catch(() => {});
+    await repository.pull().catch(() => {});
+    await repository.push().catch(() => {});
+    assert.deepStrictEqual(used, ['status']);
+  });
+
+  test('restarts servers when the settings of the user change', async () => {
+    const variable = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
+    const original = process.env[variable];
+    const home = tempDir();
+    const root = initRepo();
+    process.env[variable] = home;
+    let other: Hg;
+    try {
+      const { hgPath, version } = hg as any;
+      other = new Hg({ hgPath, version, enableInstrumentation: false });
+    } finally {
+      process.env[variable] = original;
+    }
+
+    try {
+      const server = () => (other as any).servers.get(root)?.server;
+      other.open(root);
+      await waitFor(() => !!server());
+      const first = server();
+      // again now and then, as the watcher takes a moment to start
+      let nextWrite = 0;
+      await waitFor(
+        () => !!server() && server() !== first,
+        () => {
+          if (Date.now() > nextWrite) {
+            fs.writeFileSync(path.join(home, '.hgrc'), `# ${nextWrite}`);
+            nextWrite = Date.now() + 3000;
+          }
+        },
+      );
+    } finally {
+      other.dispose();
+    }
   });
 
   test('stages without running hg, unless files are missing', async () => {

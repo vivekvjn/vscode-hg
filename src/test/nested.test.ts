@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Model } from '../model';
+import { removeFolders } from './removeFolders';
 
 suite('Nested repositories', () => {
   let model: Model;
@@ -63,7 +64,7 @@ suite('Nested repositories', () => {
           model.close(r);
         }),
     );
-    fs.rmSync(parent, { recursive: true, force: true, maxRetries: 5 });
+    await removeFolders(parent);
   });
 
   for (const order of ['parent first', 'nested first']) {

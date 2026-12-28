@@ -9,6 +9,7 @@ import { CommandCenter } from '../commands';
 import { Hg, HgErrorCodes } from '../hg';
 import { findHg } from '../main';
 import { Repository } from '../repository';
+import { removeFolders } from './removeFolders';
 
 suite('Small extras', () => {
   let hg: Hg;
@@ -81,12 +82,10 @@ suite('Small extras', () => {
     window.showInputBox = () => reply('input');
   });
 
-  teardown(() => {
+  teardown(async () => {
     Object.assign(window, originals);
     disposables.forEach((d) => d.dispose());
-    tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
-    );
+    await removeFolders(...tempDirs);
   });
 
   test('says when there is nothing to push', async () => {

@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import { decode, encode, toDecoderName } from '../encoding';
 import { Hg, Repository } from '../hg';
 import { findHg } from '../main';
+import { removeFolders } from './removeFolders';
 
 suite('Encodings', () => {
   let hgPath: string;
@@ -33,8 +34,12 @@ suite('Encodings', () => {
     return dir;
   }
 
-  const createHg = () =>
-    new Hg({ hgPath, version, enableInstrumentation: false });
+  const created: Hg[] = [];
+  function createHg(): Hg {
+    const hg = new Hg({ hgPath, version, enableInstrumentation: false });
+    created.push(hg);
+    return hg;
+  }
 
   const setCommandMode = (mode: string | undefined) =>
     vscode.workspace
@@ -57,9 +62,10 @@ suite('Encodings', () => {
     root = initRepo('dépôt', NATIVE);
   });
 
-  teardown(() =>
-    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5 }),
-  );
+  teardown(async () => {
+    created.splice(0).forEach((hg) => hg.dispose());
+    await removeFolders(tempDir);
+  });
 
   for (const mode of ['cli', 'server']) {
     test(`handles names and messages in ${mode} mode`, async () => {

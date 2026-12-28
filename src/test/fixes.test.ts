@@ -9,6 +9,7 @@ import { Hg } from '../hg';
 import * as main from '../main';
 import { Repository } from '../repository';
 import { isSameOrInside } from '../util';
+import { removeFolders } from './removeFolders';
 
 suite('Smaller fixes', () => {
   let hg: Hg;
@@ -59,11 +60,10 @@ suite('Smaller fixes', () => {
     disposables = [];
   });
 
-  teardown(() => {
+  teardown(async () => {
     disposables.forEach((d) => d.dispose());
-    tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
-    );
+    tempDirs.forEach((d) => hg.close(d));
+    await removeFolders(...tempDirs);
   });
 
   test('reads a large non-ASCII file intact', async () => {

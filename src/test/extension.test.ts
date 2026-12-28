@@ -6,6 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { findHg } from '../main';
 import { Hg } from '../hg';
+import { removeFolders } from './removeFolders';
 
 const EXTENSION_ID = 'vivekvijayan.hg';
 
@@ -57,9 +58,10 @@ suite('Hg', () => {
     );
   });
 
-  teardown(() =>
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }),
-  );
+  teardown(async () => {
+    hg.close(root); // Windows can't delete a folder with a server in it
+    await removeFolders(root);
+  });
 
   test('finds the repository root', async () => {
     const nested = path.join(root, 'nested');

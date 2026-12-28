@@ -67,7 +67,7 @@ class Config {
   }
 
   get commandMode(): CommandModeOptions {
-    return this.get<CommandModeOptions>('commandMode', 'cli');
+    return this.get<CommandModeOptions>('commandMode', 'server');
   }
 
   get pushPullScope(): PushPullScopeOptions {

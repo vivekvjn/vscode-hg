@@ -9,6 +9,7 @@ import { findHg } from '../main';
 import { Model } from '../model';
 import { Repository } from '../repository';
 import { toHgUri } from '../uri';
+import { removeFolders } from './removeFolders';
 
 suite('Regressions', () => {
   let hg: Hg;
@@ -66,11 +67,9 @@ suite('Regressions', () => {
     root = initRepo();
   });
 
-  teardown(() => {
+  teardown(async () => {
     disposables.forEach((d) => d.dispose());
-    tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
-    );
+    await removeFolders(...tempDirs);
   });
 
   suite('push that creates a remote branch', () => {

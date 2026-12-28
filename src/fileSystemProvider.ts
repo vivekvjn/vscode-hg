@@ -155,7 +155,7 @@ export class HgFileSystemProvider implements FileSystemProvider {
     const { path, ref } = fromHgUri(uri);
 
     try {
-      return await repository.showAsStream(ref, path);
+      return await repository.showBytes(ref, path);
     } catch (err) {
       return new Uint8Array(0);
     }

@@ -127,14 +127,14 @@
 - This should only be used if `hg` cannot be found automatically.
 - The default behaviour is to search for `hg` in commonly-known install locations and on the PATH.
 
-`hg.commandMode`
+`hg.commandMode { server | cli }`
 
-- Controls the method used to communicate with `hg`.
-- There is a slight start-up performance cost with repeatedly running `hg` commands.
-- Running a [command server](https://www.mercurial-scm.org/wiki/CommandServer) process in the background allows frequently-used commands to run ~10× faster (e.g. `cat`, `status`, `summary`, `branch` etc.)
-- The server feature is still expiremental, and is therefore not the default.
-  `"cli"` &mdash; spawn a new `hg` process per command (default).
-  `"server"` &mdash; run a command server process &nbsp;_i.e. `hg serve --cmdserve`_
+- Controls how `hg` is run.
+- Starting `hg` takes much longer than most commands do, so a [command server](https://www.mercurial-scm.org/wiki/CommandServer) makes them many times faster.
+  `"server"` &mdash; keep an `hg` process running for each open repository (default).
+  `"cli"` &mdash; start a new `hg` process for each command.
+- Commands that can take long, such as push, pull and commit, always have their own process.
+- On Windows, a folder can't be moved or deleted while a server is running in it, so close it in VS Code first.
 
 `hg.lineAnnotationEnabled { boolean }`
 

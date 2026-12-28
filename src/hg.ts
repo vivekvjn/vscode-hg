@@ -4,10 +4,10 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import * as os from 'os';
 import * as path from 'path';
 import * as cp from 'child_process';
 import {
-  assign,
   groupBy,
   IDisposable,
   toDisposable,
@@ -16,7 +16,14 @@ import {
   asciiOnly,
   writeToTempFile,
 } from './util';
-import { EventEmitter, Event, workspace, Disposable, Uri } from 'vscode';
+import {
+  EventEmitter,
+  Event,
+  workspace,
+  Disposable,
+  RelativePattern,
+  Uri,
+} from 'vscode';
 import { HgCommandServer, IRawResult } from './hgserve';
 import {
   decode,
@@ -251,6 +258,7 @@ export class HgFinder {
 export interface IExecutionResult {
   exitCode: number;
   stdout: string;
+  stdoutBytes: Buffer;
   stderr: string;
 }
 
@@ -426,6 +434,17 @@ interface ServerEntry {
 
 const MIN_SERVER_UPTIME_MILLIS = 10 * 1000;
 
+// A server runs one command at a time, so these would hold up the others while
+// they wait for the network or hooks
+const OWN_PROCESS_COMMANDS = [
+  'clone',
+  'commit',
+  'incoming',
+  'outgoing',
+  'pull',
+  'push',
+];
+
 export class Hg {
   private hgPath: string;
   private version: string;
@@ -452,7 +471,27 @@ export class Hg {
       this,
       this.disposables,
     );
+    this.watchUserSettings();
     this.onConfigurationChange();
+  }
+
+  /** Restarts servers when the user's settings change, as they read them once. */
+  private watchUserSettings() {
+    const home = os.homedir();
+    const locations: [string, string][] = [
+      [home, '{.hgrc,mercurial.ini,Mercurial.ini}'],
+      [path.join(home, '.config', 'hg'), 'hgrc'],
+    ];
+    for (const [folder, pattern] of locations) {
+      const watcher = workspace.createFileSystemWatcher(
+        new RelativePattern(Uri.file(folder), pattern),
+      );
+      const restart = () => this.onConfigurationChange(true);
+      watcher.onDidChange(restart, null, this.disposables);
+      watcher.onDidCreate(restart, null, this.disposables);
+      watcher.onDidDelete(restart, null, this.disposables);
+      this.disposables.push(watcher);
+    }
   }
 
   onConfigurationChange(forceServerRestart?: boolean) {
@@ -567,11 +606,6 @@ export class Hg {
     return await this._exec(args, options);
   }
 
-  stream(cwd: string, args: string[], options: any = {}): cp.ChildProcess {
-    options = assign({ cwd }, options || {});
-    return this.spawn(args, options);
-  }
-
   private async runServerCommand(
     server: HgCommandServer,
     args: string[],
@@ -600,7 +634,14 @@ export class Hg {
     let raw: IRawResult;
     // a server can only run commands in its own repository
     const entry = this.servers.get(options.cwd);
-    if (entry && entry.server && !options.input && canSend && useServer) {
+    if (
+      entry &&
+      entry.server &&
+      !options.input &&
+      canSend &&
+      useServer &&
+      !OWN_PROCESS_COMMANDS.includes(args[0])
+    ) {
       raw = await this.runServerCommand(entry.server, args, options);
     } else {
       const child = this.spawn(args, options);
@@ -621,6 +662,7 @@ export class Hg {
         raw.stdout,
         output === 'utf-8' ? output : encodings[output || 'text'],
       ),
+      stdoutBytes: raw.stdout,
       stderr: decode(raw.stderr, encodings.text),
     };
 
@@ -756,10 +798,6 @@ export class Repository {
     return await this.hg.exec(this.repositoryRoot, args, options);
   }
 
-  stream(args: string[], options: any = {}): cp.ChildProcess {
-    return this.hg.stream(this.repositoryRoot, args, options);
-  }
-
   spawn(args: string[], options: any = {}): cp.ChildProcess {
     return this.hg.spawn(args, options);
   }
@@ -847,33 +885,10 @@ export class Repository {
     return result.stdout;
   }
 
-  async catAsStream(relativePath: string, ref: string): Promise<Buffer> {
-    const args = ['cat', relativePath];
-    if (ref) {
-      args.push('-r', ref);
-    }
-    const child = this.stream(args);
-
-    if (!child.stdout) {
-      return Promise.reject<Buffer>("Can't open file from hg");
-    }
-
-    const { exitCode, stdout, stderr } = await exec(child);
-
-    if (exitCode) {
-      const err = new HgError({
-        message: 'Could not show object.',
-        exitCode,
-      });
-
-      if (/exists on disk, but not in/.test(stderr.toString())) {
-        err.hgErrorCode = HgErrorCodes.NoSuchFile;
-      }
-
-      return Promise.reject<Buffer>(err);
-    }
-
-    return stdout;
+  async catBytes(relativePath: string, ref: string): Promise<Buffer> {
+    const args = ['cat', relativePath, '-r', ref];
+    const result = await this.run(args, { logErrors: false });
+    return result.stdoutBytes;
   }
 
   async bookmark(

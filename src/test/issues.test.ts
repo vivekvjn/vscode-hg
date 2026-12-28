@@ -9,6 +9,7 @@ import { CurrentLineAnnotationProvider } from '../annotations';
 import { Hg, HgFinder } from '../hg';
 import * as main from '../main';
 import { Repository } from '../repository';
+import { removeFolders } from './removeFolders';
 
 suite('Reported issues', () => {
   let hg: Hg;
@@ -59,11 +60,9 @@ suite('Reported issues', () => {
     disposables = [];
   });
 
-  teardown(() => {
+  teardown(async () => {
     disposables.forEach((d) => d.dispose());
-    tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 10 }),
-    );
+    await removeFolders(...tempDirs);
   });
 
   test('looks for hg where macOS installers put it', async () => {
