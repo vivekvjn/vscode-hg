@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { CommandCenter } from '../commands';
-import { HgDecorationProvider } from '../decorationProvider';
-import { revertSelectedLines } from '../diff';
-import { Model } from '../model';
-import { Repository } from '../repository';
+import { CommandCenter } from '../src/commands';
+import { HgDecorationProvider } from '../src/decorationProvider';
+import { revertSelectedLines } from '../src/diff';
+import { Model } from '../src/model';
+import { Repository } from '../src/repository';
 import { removeFolders } from './removeFolders';
 
 suite('Viewing and reverting changes', () => {

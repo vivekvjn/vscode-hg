@@ -5,7 +5,7 @@
     "lib": ["es2022"],
     "types": ["node", "mocha"],
     "outDir": "out",
-    "rootDir": "src",
+    "rootDir": ".",
     "sourceMap": true,
     "experimentalDecorators": true,
     // Keep the pre-ES2022 class field behaviour this code was written against
@@ -13,5 +13,5 @@
     // TypeScript 6 enables this by default; the code isn't strict-clean yet
     "strict": false
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }

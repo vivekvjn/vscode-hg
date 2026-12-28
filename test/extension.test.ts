@@ -4,8 +4,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { findHg } from '../main';
-import { Hg } from '../hg';
+import { findHg } from '../src/main';
+import { Hg } from '../src/hg';
 import { removeFolders } from './removeFolders';
 
 const EXTENSION_ID = 'vivekvijayan.hg';

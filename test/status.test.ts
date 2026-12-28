@@ -11,9 +11,9 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as tmp from 'tmp';
-import { Model } from '../model';
-import { eventToPromise } from '../util';
-import { Repository } from '../repository';
+import { Model } from '../src/model';
+import { eventToPromise } from '../src/util';
+import { Repository } from '../src/repository';
 
 // Defines a Mocha test suite to group tests of similar kind together
 suite('hg', () => {

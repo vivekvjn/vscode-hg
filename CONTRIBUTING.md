@@ -33,11 +33,9 @@ Each pull request's CI run also has a built `.vsix` to download, named `vsix`.
 | `src/commands.ts`                  | The commands listed in `package.json`                                                  |
 | `src/interaction.ts`               | Messages, prompts and pickers                                                          |
 | `src/annotations.ts`               | Who last changed each line                                                             |
-| `src/test/`                        | Automated tests, which use real repositories in temporary folders                      |
+| `test/`                            | Automated tests, which use real repositories in temporary folders                      |
 | `scripts/manual-tests/`            | PowerShell scripts that set up repositories for trying out incoming changes on Windows |
 | `package.json`, `package.nls.json` | Commands, menus and settings, and their English text                                   |
-
-The tests are in `src/test/` because that is where VS Code's extension template and tools expect them. They are left out of the packaged extension.
 
 ## Making a change
 

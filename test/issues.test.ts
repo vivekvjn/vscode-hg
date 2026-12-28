@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { CommandCenter } from '../commands';
-import { CurrentLineAnnotationProvider } from '../annotations';
-import { Hg, HgFinder } from '../hg';
-import * as main from '../main';
-import { Repository } from '../repository';
+import { CommandCenter } from '../src/commands';
+import { CurrentLineAnnotationProvider } from '../src/annotations';
+import { Hg, HgFinder } from '../src/hg';
+import * as main from '../src/main';
+import { Repository } from '../src/repository';
 import { removeFolders } from './removeFolders';
 
 suite('Reported issues', () => {

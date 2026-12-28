@@ -4,9 +4,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Hg } from '../hg';
-import * as main from '../main';
-import { Repository, Status } from '../repository';
+import { Hg } from '../src/hg';
+import * as main from '../src/main';
+import { Repository, Status } from '../src/repository';
 import { removeFolders } from './removeFolders';
 
 suite('Performance', () => {

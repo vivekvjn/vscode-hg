@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Model } from '../model';
+import { Model } from '../src/model';
 import { removeFolders } from './removeFolders';
 
 suite('Nested repositories', () => {

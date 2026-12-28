@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { CommandCenter } from '../commands';
-import { Hg } from '../hg';
-import * as main from '../main';
-import { Repository } from '../repository';
-import { isSameOrInside } from '../util';
+import { CommandCenter } from '../src/commands';
+import { Hg } from '../src/hg';
+import * as main from '../src/main';
+import { Repository } from '../src/repository';
+import { isSameOrInside } from '../src/util';
 import { removeFolders } from './removeFolders';
 
 suite('Smaller fixes', () => {

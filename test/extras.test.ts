@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { GutterAnnotationProvider } from '../annotations';
-import { CommandCenter } from '../commands';
-import { Hg, HgErrorCodes } from '../hg';
-import { findHg } from '../main';
-import { Repository } from '../repository';
+import { GutterAnnotationProvider } from '../src/annotations';
+import { CommandCenter } from '../src/commands';
+import { Hg, HgErrorCodes } from '../src/hg';
+import { findHg } from '../src/main';
+import { Repository } from '../src/repository';
 import { removeFolders } from './removeFolders';
 
 suite('Small extras', () => {

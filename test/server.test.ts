@@ -4,9 +4,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Hg } from '../hg';
-import { HgCommandServer, parseHello } from '../hgserve';
-import { findHg } from '../main';
+import { Hg } from '../src/hg';
+import { HgCommandServer, parseHello } from '../src/hgserve';
+import { findHg } from '../src/main';
 import { removeFolders } from './removeFolders';
 
 suite('Command server', () => {

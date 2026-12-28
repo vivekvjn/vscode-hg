@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Hg } from '../hg';
-import { findHg } from '../main';
-import { Model } from '../model';
-import { Repository } from '../repository';
-import { toHgUri } from '../uri';
+import { Hg } from '../src/hg';
+import { findHg } from '../src/main';
+import { Model } from '../src/model';
+import { Repository } from '../src/repository';
+import { toHgUri } from '../src/uri';
 import { removeFolders } from './removeFolders';
 
 suite('Regressions', () => {

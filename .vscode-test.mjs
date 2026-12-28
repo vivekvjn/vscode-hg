@@ -9,7 +9,7 @@ export default defineConfig({
   ],
   coverage: {
     includeAll: true, // count files that no test loads
-    exclude: ['**/src/test/**', '**/out/test/**'],
+    exclude: ['**/test/**'],
     reporter: ['text', 'html', 'lcov', 'json-summary'],
   },
 });

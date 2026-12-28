@@ -11,6 +11,7 @@ commitlint.config.js
 eslint.config.mjs
 out/test/**
 src/**
+test/**
 scripts/**
 images/**
 CONTRIBUTING.md

@@ -4,9 +4,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { decode, encode, toDecoderName } from '../encoding';
-import { Hg, Repository } from '../hg';
-import { findHg } from '../main';
+import { decode, encode, toDecoderName } from '../src/encoding';
+import { Hg, Repository } from '../src/hg';
+import { findHg } from '../src/main';
 import { removeFolders } from './removeFolders';
 
 suite('Encodings', () => {
