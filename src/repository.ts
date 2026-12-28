@@ -302,6 +302,7 @@ function isReadOnly(operation: Operation): boolean {
     case Operation.GetCommitTemplate:
     case Operation.Show:
     case Operation.RollbackDryRun:
+    case Operation.Stage: // hg doesn't know about staging
       return true;
     default:
       return false;
@@ -759,6 +760,8 @@ export class Repository implements IDisposable, QuickDiffProvider {
         await this.run(Operation.AddRemove, () =>
           this.repository.addRemove(relativePaths),
         );
+        // that changed their status
+        resources = this.mapResources(resources.map((r) => r.resourceUri));
       }
 
       this._groups.staging = this._groups.staging.intersect(resources);
