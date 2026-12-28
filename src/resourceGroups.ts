@@ -116,7 +116,16 @@ export class ResourceGroup {
   intersect(resources: Resource[]): this {
     const newUniqueResources = resources
       .filter((r) => !this.includes(r))
-      .map((r) => new Resource(this, r.resourceUri, r.status, r.mergeStatus));
+      .map(
+        (r) =>
+          new Resource(
+            this,
+            r.original,
+            r.status,
+            r.mergeStatus,
+            r.renameResourceUri,
+          ),
+      );
     const intersectionResources: Resource[] = [
       ...this.resources,
       ...newUniqueResources,

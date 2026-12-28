@@ -172,6 +172,25 @@ suite('Viewing and reverting changes', () => {
     assert.deepStrictEqual(staged.files, { modified: MODIFIED });
   });
 
+  test('keeps the original of a renamed file when it is staged', async () => {
+    run('rename', '-q', 'old', 'new');
+    write('new', 'old\n1\nchanged\n3\n');
+    await open();
+    await repository.stage(uri('new'));
+    const contents = ['old\n1\n2\n3\n', 'old\n1\nchanged\n3\n'];
+
+    const staged = await recordChanges(() =>
+      commandCenter.viewAllChanges(repository),
+    );
+    assert.deepStrictEqual(staged.files.new, contents);
+
+    await repository.unstage(uri('new'));
+    const unstaged = await recordChanges(() =>
+      commandCenter.viewAllChanges(repository),
+    );
+    assert.deepStrictEqual(unstaged.files.new, contents);
+  });
+
   test('opens a whole commit', async () => {
     makeChanges();
     run('commit', '-q', '-A', '-m', 'second\n\nmore');
