@@ -946,6 +946,11 @@
           ],
           "default": "all"
         },
+        "hg.decorations.enabled": {
+          "type": "boolean",
+          "description": "%config.decorations.enabled%",
+          "default": true
+        },
         "hg.detectSubrepos": {
           "type": "boolean",
           "description": "%config.detectSubrepos%",

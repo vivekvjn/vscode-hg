@@ -10,7 +10,10 @@ class Config {
     return workspace.getConfiguration('hg');
   }
 
-  private get<T>(name: keyof Config, defaultValue: T): T {
+  private get<T>(
+    name: keyof Config | 'decorations.enabled',
+    defaultValue: T,
+  ): T {
     const value = this.config.get<T>(name);
     if (value === undefined) {
       return defaultValue;
@@ -80,6 +83,10 @@ class Config {
 
   get detectSubrepos(): boolean {
     return this.get('detectSubrepos', true);
+  }
+
+  get decorationsEnabled(): boolean {
+    return this.get('decorations.enabled', true);
   }
 
   get lineAnnotationEnabled(): boolean {

@@ -44,6 +44,8 @@
 
 - Show annotation for current line or for whole file.
 
+- Show the status of files in the explorer and on editor tabs.
+
 ## Initialize a new repo
 
 ![Init a repo](images/init.gif)
@@ -139,6 +141,10 @@
 `hg.lineAnnotationEnabled { boolean }`
 
 - Enables `hg annotate` decorations at end of the currently selected lines.
+
+`hg.decorations.enabled { boolean }`
+
+- Shows the status of files in the explorer and on editor tabs (on by default).
 
 `hg.detectSubrepos { boolean }`
 
