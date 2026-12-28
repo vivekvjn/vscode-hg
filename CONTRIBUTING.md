@@ -67,17 +67,20 @@ Fetch only this repository's tags. With the original extension's tags as well, t
 
 ```sh
 git switch -c release main
-pnpm run release              # updates the version and changelog, commits and tags
-git push --no-follow-tags -u origin release
+pnpm run release              # updates the version and drafts the changelog
 ```
 
-Open a pull request. When CI has passed, push the same commit to `main` along with its tag, then publish to the [Marketplace](https://marketplace.visualstudio.com/items?itemName=vivekvijayan.hg). Use the new version in place of `2.1.0`:
+The draft lists commit messages. Rewrite it for people who use the extension: what is new, what is fixed, and what to know before updating. Then commit it as `chore(release): 2.1.0`, with the new version in place of `2.1.0` here and below, and open a pull request.
+
+When CI has passed, build the `.vsix` file and try it with **Extensions: Install from VSIX...**. Then merge, tag, publish to the [Marketplace](https://marketplace.visualstudio.com/items?itemName=vivekvijayan.hg), and create a GitHub release with the same notes:
 
 ```sh
-git push --no-follow-tags origin release:main
-git push origin v2.1.0
 pnpm run package              # builds hg-2.1.0.vsix
+git push origin release:main
+git tag -s v2.1.0 -m v2.1.0 release
+git push origin v2.1.0
 pnpm exec vsce publish --packagePath hg-2.1.0.vsix
+gh release create v2.1.0 hg-2.1.0.vsix --title 2.1.0 --notes-file notes.md
 ```
 
-Try the `.vsix` file with **Extensions: Install from VSIX...** before publishing it. Publishing needs access to the `vivekvijayan` publisher: run `pnpm exec vsce login vivekvijayan` once first.
+Publishing needs access to the `vivekvijayan` publisher: run `pnpm exec vsce login vivekvijayan` once first.
