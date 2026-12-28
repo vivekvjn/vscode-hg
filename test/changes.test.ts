@@ -108,9 +108,14 @@ suite('Viewing and reverting changes', () => {
         ['modified', 'added', 'removed', 'missing', 'new', 'untracked'].map(
           badge,
         ),
-        ['M', 'A', 'D', 'D', 'R', '?'],
+        ['M', 'A', 'D', 'D', 'R', 'U'],
       );
       assert.strictEqual(badge('clean'), undefined);
+      // with an icon, the Source Control view wouldn't show these
+      for (const { decorations } of repository.workingDirectoryGroup
+        .resources) {
+        assert.ok(!decorations.iconPath && !decorations.dark?.iconPath);
+      }
 
       const changed: string[] = [];
       provider.onDidChangeFileDecorations((uris) =>
@@ -123,23 +128,6 @@ suite('Viewing and reverting changes', () => {
       assert.deepStrictEqual(changed, ['modified']);
       assert.strictEqual(badge('modified'), undefined);
     } finally {
-      provider.dispose();
-    }
-  });
-
-  test('hides the status of files when that is turned off', async () => {
-    makeChanges();
-    await open();
-    const config = () => vscode.workspace.getConfiguration('hg');
-    const provider = new HgDecorationProvider(model);
-    const global = vscode.ConfigurationTarget.Global;
-    try {
-      await config().update('decorations.enabled', false, global);
-      await repository.status();
-      const decoration = provider.provideFileDecoration(uri('modified'));
-      assert.strictEqual(decoration, undefined);
-    } finally {
-      await config().update('decorations.enabled', undefined, global);
       provider.dispose();
     }
   });

@@ -86,13 +86,8 @@ import {
 import { toHgUri } from './uri';
 
 const localize = nls.loadMessageBundle();
-const iconsRootPath = path.join(__dirname, '..', '..', 'resources', 'icons');
 
 type BadgeOptions = 'off' | 'all' | 'tracked';
-
-function getIconUri(iconName: string, theme: string): Uri {
-  return Uri.file(path.join(iconsRootPath, theme, `${iconName}.svg`));
-}
 
 export interface LogEntriesOptions {
   file?: Uri;
@@ -122,22 +117,6 @@ export enum MergeStatus {
   UNRESOLVED,
   RESOLVED,
 }
-
-function getIcons(theme: string): Map<Status | 'conflict', Uri> {
-  return new Map<Status | 'conflict', Uri>([
-    [Status.MODIFIED, getIconUri('status-modified', theme)],
-    [Status.ADDED, getIconUri('status-added', theme)],
-    [Status.DELETED, getIconUri('status-deleted', theme)],
-    [Status.UNTRACKED, getIconUri('status-untracked', theme)],
-    [Status.IGNORED, getIconUri('status-ignored', theme)],
-    [Status.MISSING, getIconUri('status-missing', theme)],
-    [Status.RENAMED, getIconUri('status-renamed', theme)],
-    [Status.CLEAN, getIconUri('status-clean', theme)],
-    ['conflict', getIconUri('status-conflict', theme)],
-  ]);
-}
-
-const ICONS = { light: getIcons('light'), dark: getIcons('dark') };
 
 export class Resource implements SourceControlResourceState {
   @memoize
@@ -207,15 +186,9 @@ export class Resource implements SourceControlResourceState {
     );
   }
 
-  private getIconPath(theme: 'light' | 'dark'): Uri | undefined {
-    return ICONS[theme].get(this.isConflict ? 'conflict' : this.status);
-  }
-
+  // Without icons, VS Code shows the letters of HgDecorationProvider
   get decorations(): SourceControlResourceDecorations {
-    const light = { iconPath: this.getIconPath('light') };
-    const dark = { iconPath: this.getIconPath('dark') };
-
-    return { strikeThrough: this.status === Status.DELETED, light, dark };
+    return { strikeThrough: this.status === Status.DELETED };
   }
 
   constructor(

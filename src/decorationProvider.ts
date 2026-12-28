@@ -6,24 +6,22 @@ import {
   ThemeColor,
   Uri,
   window,
-  workspace,
 } from 'vscode';
 import * as nls from 'vscode-nls';
-import typedConfig from './config';
 import { Model } from './model';
 import { MergeStatus, Repository, Resource, Status } from './repository';
 import { dispose } from './util';
 
 const localize = nls.loadMessageBundle();
 
-function createDecoration(badge: string, tooltip: string, color: string) {
+function createDecoration(badge: string, tooltip: string, color?: string) {
   // Git's extension defines these colors, so themes already have them
   const decoration = new FileDecoration(
     badge,
     tooltip,
-    new ThemeColor(`gitDecoration.${color}ResourceForeground`),
+    color && new ThemeColor(`gitDecoration.${color}ResourceForeground`),
   );
-  decoration.propagate = true; // to the folders it is in
+  decoration.propagate = !!color; // to the folders it is in
   return decoration;
 }
 
@@ -50,9 +48,10 @@ const DECORATIONS = new Map<Status, FileDecoration>([
     Status.MISSING,
     createDecoration('D', localize('missing', 'Missing'), 'deleted'),
   ],
+  [Status.CLEAN, createDecoration('C', localize('clean', 'Clean'))], // in merges
   [
     Status.UNTRACKED,
-    createDecoration('?', localize('untracked', 'Untracked'), 'untracked'),
+    createDecoration('U', localize('untracked', 'Untracked'), 'untracked'),
   ],
 ]);
 
@@ -64,7 +63,10 @@ function decorationOf(resource: Resource): FileDecoration | undefined {
 
 type Decorations = Map<string, FileDecoration>; // by uri
 
-/** Shows the status of files in the explorer and on editor tabs. */
+/**
+ * Shows the status of files as Git's extension does: in the Source Control
+ * view, the explorer and on editor tabs.
+ */
 export class HgDecorationProvider implements FileDecorationProvider {
   private _onDidChangeFileDecorations = new EventEmitter<Uri[]>();
   readonly onDidChangeFileDecorations = this._onDidChangeFileDecorations.event;
@@ -76,15 +78,6 @@ export class HgDecorationProvider implements FileDecorationProvider {
   constructor(private model: Model) {
     model.onDidOpenRepository(this.add, this, this.disposables);
     model.onDidCloseRepository(this.remove, this, this.disposables);
-    workspace.onDidChangeConfiguration(
-      (e) => {
-        if (e.affectsConfiguration('hg.decorations.enabled')) {
-          model.repositories.forEach((r) => this.update(r));
-        }
-      },
-      null,
-      this.disposables,
-    );
     model.repositories.forEach((r) => this.add(r));
     this.disposables.push(window.registerFileDecorationProvider(this));
   }
@@ -114,19 +107,17 @@ export class HgDecorationProvider implements FileDecorationProvider {
 
   private update(repository: Repository): void {
     const decorations: Decorations = new Map();
-    if (typedConfig.decorationsEnabled) {
-      const groups = [
-        repository.untrackedGroup,
-        repository.workingDirectoryGroup,
-        repository.stagingGroup,
-        repository.mergeGroup,
-        repository.conflictGroup,
-      ];
-      for (const resource of groups.flatMap((group) => group.resources)) {
-        const decoration = decorationOf(resource);
-        if (decoration) {
-          decorations.set(resource.resourceUri.toString(), decoration);
-        }
+    const groups = [
+      repository.untrackedGroup,
+      repository.workingDirectoryGroup,
+      repository.stagingGroup,
+      repository.mergeGroup,
+      repository.conflictGroup,
+    ];
+    for (const resource of groups.flatMap((group) => group.resources)) {
+      const decoration = decorationOf(resource);
+      if (decoration) {
+        decorations.set(resource.resourceUri.toString(), decoration);
       }
     }
     this.replace(repository, decorations);
