@@ -13,7 +13,10 @@ import {
   commands,
   Uri,
   OutputChannel,
+  workspace,
 } from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 import { HgFinder, Hg, IHg } from './hg';
 import { Model } from './model';
 import { CurrentLineAnnotationProvider } from './annotations';
@@ -122,8 +125,27 @@ export async function activate(
     outputChannel.appendLine(err.message);
 
     commands.executeCommand('setContext', 'hg.missing', true);
-    warnAboutMissingHg();
+    if (typedConfig.enabled && workspaceHasRepository()) {
+      warnAboutMissingHg();
+    }
   }
+}
+
+/** Is a workspace folder in a repository? For when there is no hg to ask. */
+export function workspaceHasRepository(
+  folders = (workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+): boolean {
+  return folders.some((folder) => {
+    let dir = folder;
+    while (!fs.existsSync(path.join(dir, '.hg', 'requires'))) {
+      const parent = path.dirname(dir);
+      if (parent === dir) {
+        return false;
+      }
+      dir = parent;
+    }
+    return true;
+  });
 }
 
 async function checkHgVersion(info: IHg): Promise<void> {

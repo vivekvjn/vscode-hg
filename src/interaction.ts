@@ -13,7 +13,6 @@ import {
   workspace,
   Uri,
   MessageOptions,
-  WorkspaceFolder,
   Disposable,
 } from 'vscode';
 import {
@@ -30,7 +29,6 @@ import {
   HgErrorCodes,
 } from './hg';
 import { humanise } from './humanise';
-import * as fs from 'fs';
 import * as os from 'os';
 import typedConfig from './config';
 import { Repository, LogEntriesOptions } from './repository';
@@ -73,40 +71,11 @@ export const enum CommitSources {
   Repo,
 }
 
-async function isHgRepository(folder: WorkspaceFolder): Promise<boolean> {
-  if (folder.uri.scheme !== 'file') {
-    return false;
-  }
-
-  const dotHg = path.join(folder.uri.fsPath, '.hg');
-
-  try {
-    const dotHgStat = await new Promise<fs.Stats>((c, e) =>
-      fs.stat(dotHg, (err, stat) => (err ? e(err) : c(stat))),
-    );
-    return dotHgStat.isDirectory();
-  } catch (err) {
-    return false;
-  }
-}
-
 export async function warnAboutMissingHg(): Promise<void> {
   const config = workspace.getConfiguration('hg');
   const shouldIgnore = config.get<boolean>('ignoreMissingHgWarning') === true;
 
   if (shouldIgnore) {
-    return;
-  }
-
-  if (!workspace.workspaceFolders) {
-    return;
-  }
-
-  const areHgRepositories = await Promise.all(
-    workspace.workspaceFolders.map(isHgRepository),
-  );
-
-  if (areHgRepositories.every((isHgRepository) => !isHgRepository)) {
     return;
   }
 

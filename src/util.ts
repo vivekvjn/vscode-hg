@@ -5,7 +5,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event } from 'vscode';
-import { dirname, sep } from 'path';
+import * as nodePath from 'path';
+import { dirname } from 'path';
 import * as fs from 'fs';
 import * as tmp from 'tmp';
 
@@ -200,22 +201,21 @@ function isWindowsPath(path: string): boolean {
   return /^[a-zA-Z]:\\/.test(path);
 }
 
-export function isDescendant(parent: string, descendant: string): boolean {
-  if (parent === descendant) {
-    return true;
-  }
-
-  if (parent.charAt(parent.length - 1) !== sep) {
-    parent += sep;
-  }
-
-  // Windows is case insensitive
-  if (isWindowsPath(parent)) {
-    parent = parent.toLowerCase();
-    descendant = descendant.toLowerCase();
-  }
-
-  return descendant.startsWith(parent);
+/**
+ * Is `child` the same as, or inside, `parent`? Unlike comparing strings, this
+ * ignores case on Windows, where VS Code has `c:\` but hg has `C:\`.
+ */
+export function isSameOrInside(
+  parent: string,
+  child: string,
+  { relative, isAbsolute, sep }: nodePath.PlatformPath = nodePath,
+): boolean {
+  const relativePath = relative(parent, child);
+  return (
+    relativePath !== '..' &&
+    !relativePath.startsWith(`..${sep}`) &&
+    !isAbsolute(relativePath) // on another drive
+  );
 }
 
 export async function writeStringToTempFile(

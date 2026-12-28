@@ -48,9 +48,9 @@ import {
   delay,
   groupBy,
   partition,
-  isDescendant,
+  isSameOrInside,
 } from './util';
-import { memoize, throttle, debounce } from './decorators';
+import { memoize, throttle, debounce, sequentialize } from './decorators';
 import { StatusBarCommands } from './statusbar';
 import typedConfig, { PushPullScopeOptions } from './config';
 
@@ -569,7 +569,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
     const onWorkspaceRepositoryFileChange = filterEvent(
       onWorkspaceFileChange,
-      (uri) => isDescendant(repository.root, uri.fsPath),
+      (uri) => isSameOrInside(repository.root, uri.fsPath),
     );
     const onRelevantRepositoryChange = filterEvent(
       onWorkspaceRepositoryFileChange,
@@ -696,7 +696,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     }
   }
 
-  @throttle
+  @sequentialize
   async add(...uris: Uri[]): Promise<void> {
     let resources: Resource[];
     if (uris.length === 0) {
@@ -710,7 +710,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     await this.run(Operation.Add, () => this.repository.add(relativePaths));
   }
 
-  @throttle
+  @sequentialize
   async forget(...uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map((r) =>
@@ -737,7 +737,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return resources;
   }
 
-  @throttle
+  @sequentialize
   async stage(...resourceUris: Uri[]): Promise<void> {
     await this.run(Operation.Stage, async () => {
       let resources = this.mapResources(resourceUris);
@@ -809,7 +809,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return relativePath;
   }
 
-  @throttle
+  @sequentialize
   async resolve(uris: Uri[], opts: { mark?: boolean } = {}): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map((r) =>
@@ -820,7 +820,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
   }
 
-  @throttle
+  @sequentialize
   async unresolve(uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map((r) =>
@@ -831,7 +831,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
   }
 
-  @throttle
+  @sequentialize
   async unstage(...uris: Uri[]): Promise<void> {
     let resources = this.mapResources(uris);
     if (resources.length === 0) {
@@ -842,7 +842,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     this._onDidChangeResources.fire();
   }
 
-  @throttle
+  @sequentialize
   async commit(
     message: string,
     opts: CommitOptions = Object.create(null),
@@ -871,16 +871,17 @@ export class Repository implements IDisposable, QuickDiffProvider {
     });
   }
 
-  async cleanOrUpdate(...resources: Uri[]): Promise<void> {
+  async cleanAll(): Promise<void> {
     const parents = await this.getParents();
     if (parents.length > 1) {
       return this.update('.', { discard: true });
     }
 
-    return this.clean(...resources);
+    const { resources } = this.workingDirectoryGroup;
+    return this.clean(...resources.map((r) => r.resourceUri));
   }
 
-  @throttle
+  @sequentialize
   async clean(...uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
     await this.run(Operation.Clean, async () => {
@@ -921,7 +922,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     });
   }
 
-  @throttle
+  @sequentialize
   async purge(...uris: Uri[]): Promise<void> {
     const resources = this.mapResources(uris);
     const relativePaths: string[] = resources.map((r) =>
@@ -937,7 +938,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     await this.run(Operation.Clean, () => this.repository.purge({ all: true }));
   }
 
-  @throttle
+  @sequentialize
   async branch(
     name: string,
     opts?: { allowBranchReuse: boolean },
@@ -950,14 +951,14 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
   }
 
-  @throttle
+  @sequentialize
   async update(treeish: string, opts?: { discard: boolean }): Promise<void> {
     await this.run(Operation.Update, () =>
       this.repository.update(treeish, opts),
     );
   }
 
-  @throttle
+  @sequentialize
   async rollback(
     dryRun: boolean,
     dryRunDetails?: HgRollbackDetails,
@@ -1019,14 +1020,14 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
   }
 
-  @throttle
+  @sequentialize
   async setBookmark(name: string, opts: { force: boolean }): Promise<any> {
     await this.run(Operation.SetBookmark, () =>
       this.repository.bookmark(name, { force: opts.force }),
     );
   }
 
-  @throttle
+  @sequentialize
   async removeBookmark(name: string): Promise<any> {
     await this.run(Operation.RemoveBookmark, () =>
       this.repository.bookmark(name, { remove: true }),
@@ -1182,7 +1183,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     this._onDidChangeInOutState.fire();
   }
 
-  @throttle
+  @sequentialize
   async pull(options?: PullOptions): Promise<void> {
     await this.run(Operation.Pull, async () => {
       try {
@@ -1203,8 +1204,15 @@ export class Repository implements IDisposable, QuickDiffProvider {
     });
   }
 
-  @throttle
+  @sequentialize
   async push(path: string | undefined, options: PushOptions): Promise<void> {
+    return this.doPush(path, options);
+  }
+
+  private async doPush(
+    path: string | undefined,
+    options: PushOptions,
+  ): Promise<void> {
     return await this.run(Operation.Push, async () => {
       try {
         this._lastPushPath = path;
@@ -1234,7 +1242,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
         ) {
           const allow = await interaction.warnPushCreatesNewBranchesAllow();
           if (allow) {
-            return this.push(path, {
+            return this.doPush(path, {
               ...options,
               allowPushNewBranches: true,
             });
@@ -1248,7 +1256,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     });
   }
 
-  @throttle
+  @sequentialize
   merge(revQuery: string): Promise<IMergeResult> {
     return this.run(Operation.Merge, async () => {
       try {
@@ -1270,7 +1278,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   repositoryContains(uri: Uri): boolean {
     if (uri.fsPath) {
-      return uri.fsPath.startsWith(this.repository.root);
+      return isSameOrInside(this.repository.root, uri.fsPath);
     }
     return true;
   }
@@ -1370,11 +1378,9 @@ export class Repository implements IDisposable, QuickDiffProvider {
     options: MoveOptions,
   ): Promise<void> {
     return await this.run(Operation.Move, async () => {
-      Promise.all(
-        files.map(({ oldUri, newUri }) => {
-          this.repository.move(oldUri, newUri, options);
-        }),
-      );
+      for (const { oldUri, newUri } of files) {
+        await this.repository.move(oldUri, newUri, options);
+      }
     });
   }
 
@@ -1402,7 +1408,6 @@ export class Repository implements IDisposable, QuickDiffProvider {
         this._onRunOperation.fire(operation);
 
         try {
-          await this.unlocked();
           const result = await runOperation();
 
           if (!isReadOnly(operation)) {
@@ -1424,31 +1429,6 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
   }
 
-  private async unlocked<T>(): Promise<void> {
-    let attempt = 1;
-
-    const existsLocal = (path: string) =>
-      new Promise((resolve, reject) => {
-        fs.stat(path, (err) => {
-          if (err) {
-            if (err.code === 'ENOENT') {
-              return resolve(false);
-            }
-            reject(err);
-          }
-          return resolve(true);
-        });
-      });
-
-    while (
-      attempt <= 10 &&
-      (await existsLocal(path.join(this.repository.root, '.hg', 'index.lock')))
-    ) {
-      await timeout(Math.pow(attempt, 2) * 50);
-      attempt++;
-    }
-  }
-
   private async updateRepositoryPaths() {
     try {
       this._paths = await this.repository.getPaths();
@@ -1458,7 +1438,17 @@ export class Repository implements IDisposable, QuickDiffProvider {
   }
 
   private async onFileRename(e: FileRenameEvent) {
-    return this.move(e.files, { after: true });
+    const files = e.files.filter(
+      ({ oldUri, newUri }) =>
+        this.repositoryContains(oldUri) && this.repositoryContains(newUri),
+    );
+    for (const file of files) {
+      try {
+        await this.move([file], { after: true });
+      } catch (e) {
+        // hg has logged the reason, for example that the file isn't tracked
+      }
+    }
   }
 
   @throttle
@@ -1473,7 +1463,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return [];
   }
 
-  @throttle
+  @sequentialize
   public async getUpdateCandidates(
     useBookmarks: boolean,
     uncleanBookmarks?: boolean,
@@ -1517,12 +1507,12 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return this.repository.getBookmarks();
   }
 
-  @throttle
+  @sequentialize
   public getParents(revision?: string): Promise<Commit[]> {
     return this.repository.getParents(revision);
   }
 
-  @throttle
+  @sequentialize
   public async getBranchNamesWithMultipleHeads(
     branch?: string,
   ): Promise<string[]> {
@@ -1541,7 +1531,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return multiHeadBranches;
   }
 
-  @throttle
+  @sequentialize
   public async getHashesOfNonDistinctBookmarkHeads(
     defaultOnly: boolean,
   ): Promise<string[]> {
@@ -1560,7 +1550,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return [];
   }
 
-  @throttle
+  @sequentialize
   public async getBookmarkNamesFromHeads(
     defaultOnly: boolean,
   ): Promise<string[]> {
@@ -1575,7 +1565,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     );
   }
 
-  @throttle
+  @sequentialize
   public getHeads(
     options: { branch?: string; excludeSelf?: boolean } = {},
   ): Promise<Commit[]> {
@@ -1583,7 +1573,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return this.repository.getHeads({ branch, excludeSelf });
   }
 
-  @throttle
+  @sequentialize
   public async getCommitDetails(revision: string): Promise<CommitDetails> {
     const commitPromise = this.getLogEntries({
       revQuery: revision,
@@ -1610,7 +1600,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return this.repository.getLastCommitMessage();
   }
 
-  @throttle
+  @sequentialize
   public getLogEntries(options: LogEntriesOptions = {}): Promise<Commit[]> {
     let filePaths: string[] | undefined = undefined;
     if (options.file) {
@@ -1627,7 +1617,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return this.repository.getLogEntries(opts);
   }
 
-  @throttle
+  @sequentialize
   public async annotate(uri: Uri, rev?: string): Promise<ILineAnnotation[]> {
     return await this.run(Operation.Annotate, () => {
       const filePath = this.mapFileUriToRepoRelativePath(uri);
@@ -1653,9 +1643,11 @@ export class Repository implements IDisposable, QuickDiffProvider {
         : Promise.resolve(undefined),
     ]);
 
-    useBookmarks
-      ? (this._activeBookmark = <Bookmark>currentRef)
-      : (this._currentBranch = currentRef);
+    if (useBookmarks) {
+      this._activeBookmark = <Bookmark>currentRef;
+    } else {
+      this._currentBranch = currentRef;
+    }
 
     const groupInput: IGroupStatusesParams = {
       respositoryRoot: this.repository.root,

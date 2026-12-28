@@ -7,7 +7,6 @@
 import {
   Uri,
   commands,
-  scm,
   Disposable,
   window,
   workspace,
@@ -755,15 +754,14 @@ export class CommandCenter {
 
     const resources = scmResources.map((r) => r.resourceUri);
     await this.runByRepository(resources, async (repository, uris) =>
-      repository.cleanOrUpdate(...uris),
+      repository.clean(...uris),
     );
   }
 
   @command('hg.cleanAll', { repository: true })
   async cleanAll(repository: Repository): Promise<void> {
     if (await interaction.confirmDiscardAllChanges()) {
-      const resources = repository.workingDirectoryGroup.resources;
-      await repository.cleanOrUpdate(...resources.map((r) => r.resourceUri));
+      await repository.cleanAll();
     }
   }
 
@@ -893,7 +891,7 @@ export class CommandCenter {
     repository: Repository,
     opts?: CommitOptions,
   ): Promise<void> {
-    const message = scm.inputBox.value;
+    const message = repository.sourceControl.inputBox.value;
     const getCommitMessage = async () => {
       let _message: string | undefined = message;
 
@@ -937,7 +935,7 @@ export class CommandCenter {
     );
 
     if (message && didCommit) {
-      scm.inputBox.value = '';
+      repository.sourceControl.inputBox.value = '';
     }
   }
 
@@ -959,7 +957,7 @@ export class CommandCenter {
     );
 
     if (didCommit) {
-      scm.inputBox.value = '';
+      repository.sourceControl.inputBox.value = '';
     }
   }
 
@@ -1005,7 +1003,8 @@ export class CommandCenter {
         await repository.rollback(false, rollback); // real-thing
 
         if (rollback.kind === 'commit' && rollback.commitDetails) {
-          scm.inputBox.value = rollback.commitDetails.message;
+          repository.sourceControl.inputBox.value =
+            rollback.commitDetails.message;
           this.focusScm();
         }
       }
@@ -1314,7 +1313,7 @@ export class CommandCenter {
         );
 
         if (didCommit) {
-          scm.inputBox.value = '';
+          repository.sourceControl.inputBox.value = '';
         }
       }
     } catch (e) {
@@ -1397,7 +1396,7 @@ export class CommandCenter {
     const chosenPath = await interaction.pickRemotePath(paths);
     if (chosenPath) {
       const pushOptions = await repository.createPushOptions();
-      repository.push(chosenPath, pushOptions);
+      await repository.push(chosenPath, pushOptions);
     }
   }
 
@@ -1420,7 +1419,7 @@ export class CommandCenter {
 
   @command('hg.log', { repository: true })
   async log(repository: Repository): Promise<void> {
-    interaction.presentLogSourcesMenu(
+    await interaction.presentLogSourcesMenu(
       this.createLogMenuAPI(repository),
       typedConfig.useBookmarks,
     );
@@ -1428,7 +1427,7 @@ export class CommandCenter {
 
   @command('hg.logBranch', { repository: true })
   async logBranch(repository: Repository): Promise<void> {
-    interaction.presentLogMenu(
+    await interaction.presentLogMenu(
       CommitSources.Branch,
       { branch: '.' },
       typedConfig.useBookmarks,
@@ -1449,7 +1448,7 @@ export class CommandCenter {
 
   @command('hg.logDefault', { repository: true })
   async logDefault(repository: Repository): Promise<void> {
-    interaction.presentLogMenu(
+    await interaction.presentLogMenu(
       CommitSources.Branch,
       { branch: 'default' },
       typedConfig.useBookmarks,
@@ -1459,7 +1458,7 @@ export class CommandCenter {
 
   @command('hg.logRepo', { repository: true })
   async logRepo(repository: Repository): Promise<void> {
-    interaction.presentLogMenu(
+    await interaction.presentLogMenu(
       CommitSources.Repo,
       {},
       typedConfig.useBookmarks,
@@ -1542,7 +1541,7 @@ export class CommandCenter {
           return;
         }
       }
-      repository.setBookmark(bookmarkName, { force: alreadyExists });
+      await repository.setBookmark(bookmarkName, { force: alreadyExists });
     }
   }
 
@@ -1561,7 +1560,7 @@ export class CommandCenter {
     ) as Bookmark[];
     const bookmark = await interaction.pickBookmarkToRemove(existingBookmarks);
     if (bookmark) {
-      repository.removeBookmark(bookmark.name);
+      await repository.removeBookmark(bookmark.name);
     }
   }
 
@@ -1584,15 +1583,15 @@ export class CommandCenter {
 
   private async diffFile(
     repository: Repository,
-    rev1: Revision,
+    rev1: Revision | undefined, // undefined for the parent of a root commit
     rev2: Revision,
     file: IFileStatus,
   ) {
     const uri = repository.toUri(file.path);
-    const left = toHgUri(uri, rev1.hash);
+    const left = toHgUri(uri, rev1 ? rev1.hash : 'null');
     const right = toHgUri(uri, rev2.hash);
     const baseName = path.basename(uri.fsPath);
-    const title = `${baseName} (#${rev1.revision} vs. ${rev2.revision})`;
+    const title = `${baseName} (#${rev1 ? rev1.revision : -1} vs. ${rev2.revision})`;
 
     if (left && right) {
       return await commands.executeCommand<void>(

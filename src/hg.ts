@@ -565,7 +565,8 @@ export class Hg {
   }
 
   async clone(url: string, parentPath: string): Promise<string> {
-    const folderName = url.replace(/^.*\//, '') || 'repository';
+    const folderName =
+      url.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '') || 'repository';
     const folderPath = path.join(parentPath, folderName);
 
     await mkdirp(parentPath);
@@ -746,7 +747,7 @@ interface NativeCommit {
 
 export interface CommitDetails extends Commit {
   files: IFileStatus[];
-  parent1: Commit;
+  parent1: Commit | undefined; // undefined for a root commit
   parent2: Commit | undefined;
 }
 
@@ -999,8 +1000,8 @@ export class Repository {
     const pathsByGroup = groupBy(paths, (p) => path.dirname(p));
     const groups = Object.keys(pathsByGroup).map((k) => pathsByGroup[k]);
     const tasks = groups.map(
-      (paths) => () => this.run(['revert', '-C'].concat(paths)),
-    ); // -C = no-backup
+      (paths) => () => this.run(['revert', '-C', '-r', '.', ...paths]),
+    ); // -C = no-backup; -r is needed during a merge
 
     for (const task of tasks) {
       await task();
@@ -1205,7 +1206,7 @@ export class Repository {
   }
 
   async move(src: Uri, dest: Uri, opts: MoveOptions): Promise<void> {
-    const args = ['move', src.path, dest.path];
+    const args = ['move', src.fsPath, dest.fsPath];
     if (opts.after) {
       args.push('--after');
     }

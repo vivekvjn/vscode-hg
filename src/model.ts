@@ -18,7 +18,13 @@ import {
   QuickPickItem,
 } from 'vscode';
 import { Hg, HgErrorCodes } from './hg';
-import { anyEvent, filterEvent, dispose, eventToPromise } from './util';
+import {
+  anyEvent,
+  filterEvent,
+  dispose,
+  eventToPromise,
+  isSameOrInside,
+} from './util';
 import { memoize, debounce, sequentialize } from './decorators';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -57,10 +63,6 @@ export interface OriginalResourceChangeEvent {
 
 interface OpenRepository extends Disposable {
   repository: Repository;
-}
-
-function isParent(parent: string, child: string): boolean {
-  return child.startsWith(parent);
 }
 
 type State = 'uninitialized' | 'initialized';
@@ -257,7 +259,7 @@ export class Model implements Disposable {
       .filter(
         (r) =>
           !(workspace.workspaceFolders || []).some((f) =>
-            isParent(f.uri.fsPath, r!.repository.root),
+            isSameOrInside(f.uri.fsPath, r!.repository.root),
           ),
       ) as OpenRepository[];
 

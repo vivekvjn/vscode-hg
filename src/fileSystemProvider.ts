@@ -24,7 +24,7 @@ import {
   EmptyDisposable,
   eventToPromise,
   filterEvent,
-  isDescendant,
+  isSameOrInside,
   pathEquals,
 } from './util';
 import { fromHgUri, toHgUri } from './uri';
@@ -57,7 +57,8 @@ export class HgFileSystemProvider implements FileSystemProvider {
       }),
     );
 
-    setInterval(() => this.cleanup(), FIVE_MINUTES);
+    const timer = setInterval(() => this.cleanup(), FIVE_MINUTES);
+    this.disposables.push(new Disposable(() => clearInterval(timer)));
   }
 
   private onDidChangeRepository({ repository }: ModelChangeEvent): void {
@@ -98,7 +99,7 @@ export class HgFileSystemProvider implements FileSystemProvider {
       const fsPath = uri.fsPath;
 
       for (const root of this.changedRepositoryRoots) {
-        if (isDescendant(root, fsPath)) {
+        if (isSameOrInside(root, fsPath)) {
           events.push({ type: FileChangeType.Changed, uri });
           break;
         }
