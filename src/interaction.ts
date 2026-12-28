@@ -159,6 +159,12 @@ export namespace interaction {
     return choice === abort;
   }
 
+  export function informNoChangesToRevert(): Thenable<string | undefined> {
+    return window.showInformationMessage(
+      localize('no changes to revert', 'There are no changes to revert here.'),
+    );
+  }
+
   export function informNoChangesToView(): Thenable<string | undefined> {
     return window.showInformationMessage(
       localize('no changes to view', 'There are no changes to view.'),

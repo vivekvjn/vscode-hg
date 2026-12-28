@@ -183,6 +183,11 @@
         "icon": "$(diff-multiple)"
       },
       {
+        "command": "hg.revertSelectedRanges",
+        "title": "%command.revertSelectedRanges%",
+        "category": "Hg"
+      },
+      {
         "command": "hg.mergeAbort",
         "title": "%command.mergeAbort%",
         "category": "Hg"
@@ -543,6 +548,10 @@
         {
           "command": "hg.viewGroupChanges",
           "when": "false"
+        },
+        {
+          "command": "hg.revertSelectedRanges",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0 && resourceScheme == file"
         },
         {
           "command": "hg.mergeAbort",
@@ -906,6 +915,13 @@
         {
           "command": "hg.fileLog",
           "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0 && !isInDiffEditor"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "hg.revertSelectedRanges",
+          "group": "2_hg",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0 && isInDiffRightEditor && !isEmbeddedDiffEditor && resourceScheme == file"
         }
       ],
       "scm/change/title": [

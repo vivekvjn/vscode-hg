@@ -6,6 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { CommandCenter } from '../commands';
 import { HgDecorationProvider } from '../decorationProvider';
+import { revertSelectedLines } from '../diff';
 import { Model } from '../model';
 import { Repository } from '../repository';
 import { removeFolders } from './removeFolders';
@@ -21,6 +22,7 @@ suite('Viewing and reverting changes', () => {
     execFileSync('hg', args, { cwd: root, encoding: 'utf8' });
   const write = (name: string, contents: string) =>
     fs.writeFileSync(path.join(root, name), contents);
+  const read = (name: string) => fs.readFileSync(path.join(root, name), 'utf8');
 
   suiteSetup(async () => {
     const extension = vscode.extensions.getExtension('vivekvijayan.hg');
@@ -189,5 +191,65 @@ suite('Viewing and reverting changes', () => {
 
     const first = await view('0');
     assert.deepStrictEqual(first.files.old, [undefined, 'old\n1\n2\n3\n']);
+  });
+
+  test('reverts the selected lines, keeping line endings', async () => {
+    write('crlf', 'a\r\nb\r\nc\r\nd\r\n');
+    run('commit', '-q', '-A', '-m', 'crlf');
+    write('crlf', 'A\r\nb\r\nC\r\nD\r\n');
+    await open();
+
+    const editor = await vscode.window.showTextDocument(uri('crlf'));
+    // whole lines, which ends at the start of the line after them
+    editor.selection = new vscode.Selection(2, 0, 3, 0);
+    await commandCenter.revertSelectedRanges();
+    assert.strictEqual(read('crlf'), 'A\r\nb\r\nc\r\nD\r\n');
+  });
+
+  test('does not revert lines of a new file', async () => {
+    write('added', 'one\ntwo\n');
+    run('add', '-q', 'added');
+    await open();
+    const window = vscode.window as any;
+    const original = window.showInformationMessage;
+    const messages: string[] = [];
+    window.showInformationMessage = async (m: string) => messages.push(m);
+    try {
+      const editor = await vscode.window.showTextDocument(uri('added'));
+      editor.selection = new vscode.Selection(0, 0, 1, 3);
+      await commandCenter.revertSelectedRanges();
+    } finally {
+      window.showInformationMessage = original;
+    }
+    assert.strictEqual(read('added'), 'one\ntwo\n');
+    assert.strictEqual(messages.length, 1);
+  });
+});
+
+suite('Reverting selected lines', () => {
+  const lines = (text: string) => text.split(' ');
+  const revert = (original: string, modified: string, ...at: number[]) =>
+    revertSelectedLines(lines(original), lines(modified), (line) =>
+      at.includes(line),
+    ).join(' ');
+
+  test('handles each kind of change', () => {
+    // changed, with one line for each original one
+    assert.strictEqual(revert('a b c d', 'a B C d', 3), 'a B c d');
+    assert.strictEqual(revert('a b c d', 'a B C d', 1, 4), 'a B C d');
+    // inserted, also at either end
+    assert.strictEqual(revert('a b', 'a x y z b', 3), 'a x z b');
+    assert.strictEqual(revert('a', 'a x y', 2), 'a y');
+    assert.strictEqual(revert('a', 'x y a', 1), 'y a');
+    // deleted, also at either end
+    assert.strictEqual(revert('a b c d', 'a d', 1, 2), 'a b c d');
+    assert.strictEqual(revert('a b c d', 'a d', 1), 'a d');
+    assert.strictEqual(revert('a b c', 'b c', 1), 'a b c');
+    assert.strictEqual(revert('a b c', 'a b', 2), 'a b c');
+    // changed to another number of lines, so all of it is
+    assert.strictEqual(revert('a b c', 'a X Y Z c', 3), 'a b c');
+    assert.strictEqual(revert('a b c', 'a X Y Z c', 5), 'a X Y Z c');
+    // several changes
+    assert.strictEqual(revert('a b c d e', 'A b C d E', 1, 5), 'a b C d e');
   });
 });

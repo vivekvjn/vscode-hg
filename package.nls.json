@@ -47,6 +47,7 @@
     "command.mergeHeads": "Merge heads",
     "command.viewAllChanges": "View All Changes",
     "command.viewGroupChanges": "View Changes in This Group",
+    "command.revertSelectedRanges": "Revert Selected Lines",
     "command.mergeAbort": "Abort Merge",
     "command.mergeWithLocal": "Merge into working directory...",
     "command.rebaseCurrentBranch": "Rebase current branch...",

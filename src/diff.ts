@@ -1,4 +1,5 @@
 import { TextDocument, Range } from 'vscode';
+import { DiffComputer } from 'vscode-diff';
 import { ILineAnnotation, UNCOMMITTED_HASH } from './hg';
 
 export interface LineChange {
@@ -126,5 +127,69 @@ export function applyLineChangesToAnnotations(
 
   result.push(...original.slice(currentLine, original.length));
 
+  return result;
+}
+
+/**
+ * Returns the modified lines with the selected ones as they were originally.
+ * `isSelected` takes line numbers in `modified`, from 1.
+ */
+export function revertSelectedLines(
+  original: string[],
+  modified: string[],
+  isSelected: (line: number) => boolean,
+): string[] {
+  const { changes } = new DiffComputer(original, modified, {
+    shouldPostProcessCharChanges: false,
+    shouldIgnoreTrimWhitespace: false,
+    shouldMakePrettyDiff: true,
+    shouldComputeCharChanges: false,
+    maxComputationTime: 5000,
+  }).computeDiff();
+  const result: string[] = [];
+  let line = 1; // the next one in `modified`
+
+  for (const change of changes as LineChange[]) {
+    const start = change.modifiedStartLineNumber;
+    const end = change.modifiedEndLineNumber;
+    const originalLines = change.originalEndLineNumber
+      ? original.slice(
+          change.originalStartLineNumber - 1,
+          change.originalEndLineNumber,
+        )
+      : [];
+
+    if (end === 0) {
+      // Lines were deleted after `start`. They can't be selected themselves, so
+      // the lines on both sides have to be.
+      result.push(...modified.slice(line - 1, start));
+      line = start + 1;
+      const before = start === 0 || isSelected(start);
+      const after = start === modified.length || isSelected(start + 1);
+      if (before && after) {
+        result.push(...originalLines);
+      }
+      continue;
+    }
+
+    result.push(...modified.slice(line - 1, start - 1));
+    line = end + 1;
+    const lines = modified.slice(start - 1, end);
+    const selected = lines.map((_, i) => isSelected(start + i));
+    if (!originalLines.length || originalLines.length === lines.length) {
+      // each line was inserted, or replaces the one in the same position
+      lines.forEach((text, i) => {
+        if (!selected[i]) {
+          result.push(text);
+        } else if (originalLines.length) {
+          result.push(originalLines[i]);
+        }
+      });
+    } else {
+      result.push(...(selected.includes(true) ? originalLines : lines));
+    }
+  }
+
+  result.push(...modified.slice(line - 1));
   return result;
 }

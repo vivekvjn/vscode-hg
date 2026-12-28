@@ -48,6 +48,8 @@
 
 - View all changes, or a whole commit, in one editor.
 
+- Revert selected lines.
+
 ## Initialize a new repo
 
 ![Init a repo](images/init.gif)

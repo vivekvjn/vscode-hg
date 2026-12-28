@@ -7,6 +7,8 @@
 import {
   Uri,
   commands,
+  TextDocument,
+  EndOfLine,
   env,
   Disposable,
   window,
@@ -67,7 +69,7 @@ import { partition } from './util';
 import * as nls from 'vscode-nls';
 import typedConfig from './config';
 import { toHgUri } from './uri';
-import { LineChange, applyLineChanges } from './diff';
+import { LineChange, applyLineChanges, revertSelectedLines } from './diff';
 
 const localize = nls.loadMessageBundle();
 
@@ -580,29 +582,83 @@ export class CommandCenter {
 
     const originalUri = toHgUri(modifiedUri, '.');
     const originalDocument = await workspace.openTextDocument(originalUri);
-    const selectionsBeforeRevert = textEditor.selections;
-    const visibleRangesBeforeRevert = textEditor.visibleRanges;
     const result = applyLineChanges(
       originalDocument,
       modifiedDocument,
       changes,
     );
+    await this.replaceText(textEditor, result);
+  }
 
+  /** Replaces all of the text and saves it, without moving the cursor. */
+  private async replaceText(
+    textEditor: TextEditor,
+    text: string,
+  ): Promise<void> {
+    const { document, selections, visibleRanges } = textEditor;
     const edit = new WorkspaceEdit();
     edit.replace(
-      modifiedUri,
+      document.uri,
       new Range(
         new Position(0, 0),
-        modifiedDocument.lineAt(modifiedDocument.lineCount - 1).range.end,
+        document.lineAt(document.lineCount - 1).range.end,
       ),
-      result,
+      text,
     );
-    workspace.applyEdit(edit);
+    await workspace.applyEdit(edit);
+    await document.save();
 
-    await modifiedDocument.save();
+    textEditor.selections = selections;
+    textEditor.revealRange(visibleRanges[0]);
+  }
 
-    textEditor.selections = selectionsBeforeRevert;
-    textEditor.revealRange(visibleRangesBeforeRevert[0]);
+  @command('hg.revertSelectedRanges')
+  async revertSelectedRanges(): Promise<void> {
+    const textEditor = window.activeTextEditor;
+    if (!textEditor || textEditor.document.uri.scheme !== 'file') {
+      return;
+    }
+
+    const { document, selections } = textEditor;
+    const repository = this.model.getRepository(document.uri);
+    if (!repository) {
+      return;
+    }
+
+    const resource = repository.findTrackedResourceByUri(document.uri);
+    const original = resource ? resource.original : document.uri;
+    try {
+      await repository.showBytes('.', original.fsPath);
+    } catch (e) {
+      // a new file has nothing to go back to
+      await interaction.informNoChangesToRevert();
+      return;
+    }
+
+    const originalDocument = await workspace.openTextDocument(
+      toHgUri(original, '.'),
+    );
+    const isSelected = (line: number) =>
+      selections.some(({ start, end }) => {
+        // selecting whole lines ends at the start of the next one
+        const last =
+          end.character === 0 && end.line > start.line
+            ? end.line
+            : end.line + 1;
+        return line > start.line && line <= last;
+      });
+    const lines = (d: TextDocument) => d.getText().split(/\r?\n/);
+    const reverted = revertSelectedLines(
+      lines(originalDocument),
+      lines(document),
+      isSelected,
+    ).join(document.eol === EndOfLine.CRLF ? '\r\n' : '\n');
+
+    if (reverted === document.getText()) {
+      await interaction.informNoChangesToRevert();
+      return;
+    }
+    await this.replaceText(textEditor, reverted);
   }
 
   @command('hg.viewGroupChanges')
