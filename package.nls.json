@@ -31,6 +31,7 @@
     "command.push": "Push",
     "command.pushTo": "Push to...",
     "command.add": "Add Files",
+    "command.ignore": "Add to .hgignore",
     "command.addAll": "Add All Untracked Files",
     "command.forget": "Forget Files",
     "command.markResolved": "Mark Resolved",

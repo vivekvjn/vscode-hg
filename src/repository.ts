@@ -245,6 +245,7 @@ export const enum Operation {
   Resolve = 'Resolve',
   Unresolve = 'Unresolve',
   Forget = 'Forget',
+  Ignore = 'Ignore',
   Merge = 'Merge',
   Move = 'Move',
   AddRemove = 'AddRemove',
@@ -256,6 +257,16 @@ export const enum Operation {
   Rebase = 'Rebase',
   RebaseContinue = 'RebaseContinue',
   RebaseAbort = 'RebaseAbort',
+}
+
+/** A line for .hgignore that matches only this file. */
+function toIgnorePattern(relativePath: string): string {
+  // On Windows, hg takes a backslash in a glob for a folder separator, so names
+  // with special characters, or a space that would be trimmed, need a regexp
+  const pattern = /[\\*?[\]{},]| $/.test(relativePath)
+    ? `re:^${relativePath.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`
+    : `rootglob:${relativePath}`;
+  return pattern.replace(/#/g, '\\#'); // which starts a comment
 }
 
 function isReadOnly(operation: Operation): boolean {
@@ -877,6 +888,41 @@ export class Repository implements IDisposable, QuickDiffProvider {
     await this.run(Operation.Clean, () =>
       this.repository.purge({ paths: relativePaths }),
     );
+  }
+
+  /** Adds files to .hgignore, each by its exact path. */
+  @sequentialize
+  async ignore(...uris: Uri[]): Promise<void> {
+    const patterns = this.toRelativePaths(this.mapResources(uris)).map(
+      toIgnorePattern,
+    );
+    const { fileNames } = await this.repository.hg.encodings;
+
+    await this.run(Operation.Ignore, async () => {
+      const file = path.join(this.repository.root, '.hgignore');
+      let current = '';
+      try {
+        current = await fs.promises.readFile(file, 'latin1'); // any bytes
+      } catch (e) {
+        if (e.code !== 'ENOENT') {
+          throw e;
+        }
+      }
+
+      const eol = current.includes('\r\n') ? '\r\n' : '\n';
+      const separator = !current || current.endsWith('\n') ? '' : eol;
+      const lines = separator + patterns.map((p) => p + eol).join('');
+      const added = encode(lines, fileNames);
+      if (!added) {
+        throw new Error(
+          localize(
+            'ignore encoding',
+            "The file name has characters that aren't in the system's encoding.",
+          ),
+        );
+      }
+      await fs.promises.appendFile(file, added);
+    });
   }
 
   @throttle

@@ -462,6 +462,17 @@ export class CommandCenter {
     );
   }
 
+  @command('hg.ignore')
+  async ignore(...resourceStates: SourceControlResourceState[]): Promise<void> {
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) => r.resourceGroup instanceof UntrackedGroup,
+      ),
+      (repository, uris) => repository.ignore(...uris),
+    );
+  }
+
   @command('hg.forget')
   async forget(...resourceStates: SourceControlResourceState[]): Promise<void> {
     await this.runByRepository(

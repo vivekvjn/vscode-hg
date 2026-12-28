@@ -21,6 +21,11 @@ suite('Source control', () => {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     fs.writeFileSync(path.join(root, name), contents);
   };
+  const untracked = () =>
+    repository.untrackedGroup.resources
+      .map((r) => path.relative(root, r.resourceUri.fsPath))
+      .map((name) => name.split(path.sep).join('/'))
+      .sort();
 
   suiteSetup(async () => {
     const extension = vscode.extensions.getExtension('vivekvijayan.hg');
@@ -66,6 +71,48 @@ suite('Source control', () => {
     run('branch', '-q', 'other');
     await repository.status();
     assert.strictEqual(placeholder(), "Message ({0} to commit on 'other')");
+  });
+
+  suite('ignoring files', () => {
+    test('ignores exactly the chosen files', async () => {
+      const chosen = [
+        'a#b',
+        'br[1]{2},c',
+        '[#] $(1)+^.x',
+        'dir/a b',
+        'é',
+        'plain',
+      ];
+      const others = ['ab', 'br1', 'dir/a', 'dir/plain', 'plain.bak'];
+      if (process.platform !== 'win32') {
+        // Windows doesn't allow these names
+        chosen.push('back\\slash', 'q?z', 'star*x', 'trailing ');
+        others.push('qyz', 'staryx');
+      }
+      [...chosen, ...others].forEach((name) => write(name));
+      write('.hgignore', '^nothing$'); // no line break at the end
+      await repository.status();
+
+      await repository.ignore(...chosen.map(uri));
+      assert.deepStrictEqual(untracked(), ['.hgignore', ...others].sort());
+      const [first] = fs
+        .readFileSync(path.join(root, '.hgignore'), 'utf8')
+        .split('\n');
+      assert.strictEqual(first, '^nothing$');
+    });
+
+    test('creates the file, and keeps its line endings', async () => {
+      const read = () => fs.readFileSync(path.join(root, '.hgignore'), 'utf8');
+      ['one', 'two'].forEach((name) => write(name));
+      await repository.status();
+      await repository.ignore(uri('one'));
+      assert.strictEqual(read(), 'rootglob:one\n');
+
+      write('.hgignore', 'rootglob:one\r\n');
+      await repository.ignore(uri('two'));
+      assert.strictEqual(read(), 'rootglob:one\r\nrootglob:two\r\n');
+      assert.deepStrictEqual(untracked(), ['.hgignore']);
+    });
   });
 
   suite('counting incoming and outgoing changes', () => {

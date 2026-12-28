@@ -46,14 +46,14 @@ Click the branch name to choose another branch or a tag. If you prefer bookmarks
 
 ### And the rest of your workflow
 
-|                       |                                                                               |
-| --------------------- | ----------------------------------------------------------------------------- |
-| **Commit**            | Stage files, commit, amend, and undo the last commit                          |
-| **Sync**              | Push and pull, with counts of incoming and outgoing commits in the status bar |
-| **Combine work**      | Merge branches, bookmarks and heads, resolve conflicts, and rebase            |
-| **Set work aside**    | Shelve and unshelve changes, and purge untracked files                        |
-| **Look back**         | Browse the log of a file, a branch or the whole repository                    |
-| **Many repositories** | Work with several at once, including nested ones and subrepositories          |
+|                       |                                                                                |
+| --------------------- | ------------------------------------------------------------------------------ |
+| **Commit**            | Stage files, commit, amend, and undo the last commit                           |
+| **Sync**              | Push and pull, with counts of incoming and outgoing commits in the status bar  |
+| **Combine work**      | Merge branches, bookmarks and heads, resolve conflicts, and rebase             |
+| **Set work aside**    | Shelve and unshelve changes, purge untracked files, or add them to `.hgignore` |
+| **Look back**         | Browse the log of a file, a branch or the whole repository                     |
+| **Many repositories** | Work with several at once, including nested ones and subrepositories           |
 
 Find every command in the Command Palette by typing `Hg`.
 
