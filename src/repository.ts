@@ -733,10 +733,10 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   // file uri --> repo-relative path
   private mapFileUriToRepoRelativePath(fileUri: Uri): string {
-    const relativePath = path
+    return path
       .relative(this.repository.root, fileUri.fsPath)
-      .replace(/\\/g, '/');
-    return relativePath;
+      .split(path.sep)
+      .join('/');
   }
 
   // resource --> workspace-relative path
@@ -1324,12 +1324,12 @@ export class Repository implements IDisposable, QuickDiffProvider {
   }
 
   async showBytes(ref: string, filePath: string): Promise<Buffer> {
-    return this.run(Operation.Show, () => {
-      const relativePath = path
-        .relative(this.repository.root, filePath)
-        .replace(/\\/g, '/');
-      return this.repository.catBytes(relativePath, ref);
-    });
+    return this.run(Operation.Show, () =>
+      this.repository.catBytes(
+        this.mapFileUriToRepoRelativePath(Uri.file(filePath)),
+        ref,
+      ),
+    );
   }
 
   private async run<T>(

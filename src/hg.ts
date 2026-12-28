@@ -1625,7 +1625,7 @@ export class Repository {
       }
 
       const name = status.substring(start, i++);
-      return name.replace(/\\/g, '/');
+      return name.split(path.sep).join('/');
     }
 
     while (i < status.length) {
