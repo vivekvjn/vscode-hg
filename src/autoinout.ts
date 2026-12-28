@@ -4,10 +4,11 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { workspace, Disposable } from 'vscode';
+import { workspace, window, Disposable } from 'vscode';
 import { HgErrorCodes, HgError } from './hg';
 import { throttle } from './decorators';
 import typedConfig from './config';
+import { onDidFocusWindow } from './util';
 import { Repository, Operation } from './repository';
 
 export const enum AutoInOutStatuses {
@@ -37,6 +38,8 @@ const opAffectsInOut = (op: Operation): boolean =>
 export class AutoIncomingOutgoing {
   private disposables: Disposable[] = [];
   private timer: NodeJS.Timeout | undefined;
+  private intervalMillis: number | undefined;
+  private isDue = false;
 
   constructor(private repository: Repository) {
     workspace.onDidChangeConfiguration(
@@ -54,7 +57,14 @@ export class AutoIncomingOutgoing {
       this,
       this.disposables,
     );
+    onDidFocusWindow(this.onFocus, this, this.disposables);
     this.onConfiguration();
+  }
+
+  private onFocus(): void {
+    if (this.isDue) {
+      this.refresh();
+    }
   }
 
   private onConfiguration(): void {
@@ -72,15 +82,17 @@ export class AutoIncomingOutgoing {
   }
 
   enable(): void {
+    const intervalMillis = typedConfig.autoInOutIntervalMillis;
     if (this.enabled) {
-      return;
+      if (intervalMillis === this.intervalMillis) {
+        return;
+      }
+      this.disable();
     }
 
+    this.intervalMillis = intervalMillis;
     setTimeout(() => this.refresh(), STARTUP_DELAY); // delay to let 'status' run first
-    this.timer = setInterval(
-      () => this.refresh(),
-      typedConfig.autoInOutIntervalMillis,
-    );
+    this.timer = setInterval(() => this.refresh(), intervalMillis);
   }
 
   disable(): void {
@@ -90,6 +102,7 @@ export class AutoIncomingOutgoing {
 
     clearInterval(this.timer!);
     this.timer = undefined;
+    this.isDue = false;
   }
 
   get enabled(): boolean {
@@ -152,6 +165,12 @@ export class AutoIncomingOutgoing {
 
   @throttle
   private async refresh(): Promise<void> {
+    // Don't contact the server for a window that nobody is looking at
+    this.isDue = this.enabled && !window.state.focused;
+    if (this.isDue || !this.enabled) {
+      return;
+    }
+
     const nextCheckTime = new Date(
       Date.now() + typedConfig.autoInOutIntervalMillis,
     );

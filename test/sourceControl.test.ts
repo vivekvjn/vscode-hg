@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { AutoIncomingOutgoing } from '../src/autoinout';
 import { Model } from '../src/model';
 import { Repository } from '../src/repository';
 import { removeFolders } from './removeFolders';
@@ -57,5 +58,62 @@ suite('Source control', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     assert.strictEqual(repository.isClean, true);
+  });
+
+  suite('counting incoming and outgoing changes', () => {
+    const window = vscode.window as any;
+    const state = Object.getOwnPropertyDescriptor(window, 'state')!;
+    const setFocused = (focused: boolean) =>
+      Object.defineProperty(window, 'state', {
+        configurable: true,
+        get: () => ({ focused, active: focused }),
+      });
+    const noEvent = () => ({ dispose: () => {} });
+    let counts: number;
+    let auto: any;
+
+    setup(() => {
+      counts = 0;
+      auto = new AutoIncomingOutgoing({
+        onDidChangeHgrc: noEvent,
+        onDidRunOperation: noEvent,
+        changeAutoInoutState: () => {},
+        countIncomingOutgoingAfterDelay: async () => counts++,
+      } as any);
+    });
+
+    teardown(async () => {
+      auto.dispose();
+      Object.defineProperty(window, 'state', state);
+      await vscode.workspace
+        .getConfiguration('hg')
+        .update('autoInOutInterval', undefined, true);
+    });
+
+    test('waits until someone is looking at the window', async () => {
+      setFocused(false);
+      await auto.refresh();
+      await auto.refresh();
+      assert.strictEqual(counts, 0);
+
+      setFocused(true);
+      auto.onFocus();
+      assert.strictEqual(counts, 1);
+      auto.onFocus();
+      assert.strictEqual(counts, 1, 'only when one was due');
+    });
+
+    test('uses a new interval straight away', async () => {
+      const { timer } = auto;
+      const config = vscode.workspace.getConfiguration('hg');
+      await config.update('autoInOutInterval', 60, true);
+      auto.onConfiguration();
+      assert.notStrictEqual(auto.timer, timer);
+      assert.strictEqual(auto.timer._repeat ?? 60000, 60000);
+
+      const changed = auto.timer;
+      auto.onConfiguration();
+      assert.strictEqual(auto.timer, changed, 'the same interval');
+    });
   });
 });
