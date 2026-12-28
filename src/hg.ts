@@ -502,7 +502,7 @@ export class Hg {
 
   async clone(url: string, parentPath: string): Promise<string> {
     const folderName =
-      url.replace(/\/+$/, '').replace(/^.*\//, '') || 'repository';
+      url.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '') || 'repository';
     const folderPath = path.join(parentPath, folderName);
 
     await mkdirp(parentPath);
