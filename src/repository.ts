@@ -14,6 +14,7 @@ import {
   commands,
   QuickDiffProvider,
   FileRenameEvent,
+  RelativePattern,
 } from 'vscode';
 import {
   Repository as BaseRepository,
@@ -528,10 +529,20 @@ export class Repository implements IDisposable, QuickDiffProvider {
     const workspaceWatcher = workspace.createFileSystemWatcher('**');
     this.disposables.push(workspaceWatcher);
 
+    // The workspace can be a folder in the repository, without the .hg folder
+    const hgFolder = Uri.file(path.join(repository.root, '.hg'));
+    const hgFolderWatcher = workspace.createFileSystemWatcher(
+      new RelativePattern(hgFolder, '*'),
+    );
+    this.disposables.push(hgFolderWatcher);
+
     const onWorkspaceFileChange = anyEvent(
       workspaceWatcher.onDidChange,
       workspaceWatcher.onDidCreate,
       workspaceWatcher.onDidDelete,
+      hgFolderWatcher.onDidChange,
+      hgFolderWatcher.onDidCreate,
+      hgFolderWatcher.onDidDelete,
     );
     const onWorkspaceRepositoryFileChange = filterEvent(
       onWorkspaceFileChange,
