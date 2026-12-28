@@ -1701,6 +1701,28 @@ export class Repository implements IDisposable, QuickDiffProvider {
     }
   }
 
+  /** The Mercurial repositories in .hgsub that have been cloned. */
+  async getSubrepositoryPaths(): Promise<string[]> {
+    let hgsub: string;
+    try {
+      hgsub = await fs.promises.readFile(
+        path.join(this.repository.root, '.hgsub'),
+        'utf8',
+      );
+    } catch (e) {
+      return [];
+    }
+
+    // "path = source" lines, before sections such as [subpaths]
+    return hgsub
+      .split(/^\[/m)[0]
+      .split('\n')
+      .map((line) => /^([^#=\s][^=]*?)\s*=/.exec(line))
+      .filter((match) => !!match)
+      .map((match) => path.join(this.repository.root, match![1]))
+      .filter((dir) => fs.existsSync(path.join(dir, '.hg')));
+  }
+
   private get hgrcPath(): string {
     return path.join(this.repository.root, '.hg', 'hgrc');
   }

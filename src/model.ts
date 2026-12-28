@@ -24,6 +24,7 @@ import {
   dispose,
   eventToPromise,
   isSameOrInside,
+  pathEquals,
 } from './util';
 import { memoize, debounce, sequentialize } from './decorators';
 import * as path from 'path';
@@ -63,6 +64,11 @@ export interface OriginalResourceChangeEvent {
 
 interface OpenRepository extends Disposable {
   repository: Repository;
+}
+
+/** The folder that has the .hg folder that `uri` is in. */
+function getHgParent(uri: Uri): string {
+  return uri.fsPath.replace(/[\\/]\.hg[\\/].*$/, '');
 }
 
 type State = 'uninitialized' | 'initialized';
@@ -176,7 +182,7 @@ export class Model implements Disposable {
     );
     const onPossibleHgRepositoryChange = filterEvent(
       onHgRepositoryChange,
-      (uri) => !this.getRepository(uri),
+      (uri) => !this.isRepositoryOpen(getHgParent(uri)),
     );
     onPossibleHgRepositoryChange(
       this.onPossibleHgRepositoryChange,
@@ -225,8 +231,7 @@ export class Model implements Disposable {
   }
 
   private onPossibleHgRepositoryChange(uri: Uri): void {
-    const possibleHgRepositoryPath = uri.fsPath.replace(/\.hg.*$/, '');
-    this.possibleHgRepositoryPaths.add(possibleHgRepositoryPath);
+    this.possibleHgRepositoryPaths.add(getHgParent(uri));
     this.eventuallyScanPossibleHgRepositories();
   }
 
@@ -244,7 +249,7 @@ export class Model implements Disposable {
     removed,
   }: WorkspaceFoldersChangeEvent): Promise<void> {
     const possibleRepositoryFolders = added.filter(
-      (folder) => !this.getOpenRepository(folder.uri),
+      (folder) => !this.isRepositoryOpen(folder.uri.fsPath),
     );
 
     const activeRepositoriesList = window.visibleTextEditors
@@ -252,16 +257,21 @@ export class Model implements Disposable {
       .filter((repository) => !!repository) as Repository[];
 
     const activeRepositories = new Set<Repository>(activeRepositoriesList);
-    const openRepositoriesToDispose = removed
-      .map((folder) => this.getOpenRepository(folder.uri))
-      .filter((r) => !!r)
-      .filter((r) => !activeRepositories.has(r!.repository))
+    const openRepositoriesToDispose = this.openRepositories
+      .filter((r) =>
+        removed.some(
+          (folder) =>
+            r === this.getOpenRepository(folder.uri) ||
+            isSameOrInside(folder.uri.fsPath, r.repository.root),
+        ),
+      )
+      .filter((r) => !activeRepositories.has(r.repository))
       .filter(
         (r) =>
           !(workspace.workspaceFolders || []).some((f) =>
-            isSameOrInside(f.uri.fsPath, r!.repository.root),
+            isSameOrInside(f.uri.fsPath, r.repository.root),
           ),
-      ) as OpenRepository[];
+      );
 
     possibleRepositoryFolders.forEach((p) =>
       this.tryOpenRepository(p.uri.fsPath),
@@ -277,19 +287,13 @@ export class Model implements Disposable {
         return;
       }
 
-      const repository = this.getRepository(uri);
-
-      if (repository) {
-        return;
-      }
-
       this.tryOpenRepository(path.dirname(uri.fsPath));
     });
   }
 
   @sequentialize
   async tryOpenRepository(path: string): Promise<void> {
-    if (this.getRepository(path)) {
+    if (this.isRepositoryOpen(path)) {
       return;
     }
 
@@ -299,7 +303,7 @@ export class Model implements Disposable {
       // This can happen whenever `path` has the wrong case sensitivity in
       // case insensitive file systems
       // https://github.com/Microsoft/vscode/issues/33498
-      if (this.getRepository(repositoryRoot)) {
+      if (this.isRepositoryOpen(repositoryRoot)) {
         return;
       }
 
@@ -312,6 +316,36 @@ export class Model implements Disposable {
       }
 
       // console.error('Failed to find repository:', err);
+    }
+  }
+
+  /** Is the repository of `folder` open, and not only one that is around it? */
+  private isRepositoryOpen(folder: string): boolean {
+    const repository = this.getRepository(folder);
+    if (!repository) {
+      return false;
+    }
+
+    let dir = folder;
+    while (
+      !pathEquals(dir, repository.root) &&
+      isSameOrInside(repository.root, dir)
+    ) {
+      if (fs.existsSync(path.join(dir, '.hg'))) {
+        return false;
+      }
+      dir = path.dirname(dir);
+    }
+    return true;
+  }
+
+  private async openSubrepositories(repository: Repository): Promise<void> {
+    if (!typedConfig.detectSubrepos) {
+      return;
+    }
+
+    for (const subrepository of await repository.getSubrepositoryPaths()) {
+      this.tryOpenRepository(subrepository);
     }
   }
 
@@ -344,6 +378,7 @@ export class Model implements Disposable {
     const openRepository = { repository, dispose };
     this.openRepositories.push(openRepository);
     this._onDidOpenRepository.fire(repository);
+    this.openSubrepositories(repository);
   }
 
   close(repository: Repository): void {
@@ -411,19 +446,12 @@ export class Model implements Disposable {
 
     if (hint instanceof Uri) {
       const resourcePath = hint.fsPath;
+      const root = (r: OpenRepository) => r.repository.root;
 
-      for (const liveRepository of this.openRepositories) {
-        const relativePath = path.relative(
-          liveRepository.repository.root,
-          resourcePath,
-        );
-
-        if (!/^\.\./.test(relativePath)) {
-          return liveRepository;
-        }
-      }
-
-      return undefined;
+      // repositories can be nested, so the longest root is the closest one
+      return this.openRepositories
+        .filter((r) => isSameOrInside(root(r), resourcePath))
+        .sort((a, b) => root(b).length - root(a).length)[0];
     }
 
     for (const liveRepository of this.openRepositories) {

@@ -140,6 +140,10 @@
 
 - Enables `hg annotate` decorations at end of the currently selected lines.
 
+`hg.detectSubrepos { boolean }`
+
+- Opens the subrepositories listed in `.hgsub` along with their parent (on by default).
+
 `hg.ignoreMissingHgWarning { boolean }`
 
 - Hides the warning that is shown when `hg` can't be found.

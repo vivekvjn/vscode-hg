@@ -78,6 +78,10 @@ class Config {
     return this.get<PushPullScopeOptions>('pushPullBranch', this.pushPullScope);
   }
 
+  get detectSubrepos(): boolean {
+    return this.get('detectSubrepos', true);
+  }
+
   get lineAnnotationEnabled(): boolean {
     return this.get('lineAnnotationEnabled', true);
   }

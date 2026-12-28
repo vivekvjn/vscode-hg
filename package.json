@@ -932,6 +932,11 @@
           ],
           "default": "all"
         },
+        "hg.detectSubrepos": {
+          "type": "boolean",
+          "description": "%config.detectSubrepos%",
+          "default": true
+        },
         "hg.ignoreMissingHgWarning": {
           "type": "boolean",
           "description": "%config.ignoreMissingHgWarning%",
