@@ -137,11 +137,14 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
     }
   }
 
-  @debounce(0)
+  @debounce(100)
   async onTextEditorSelectionChanged(
     event: TextEditorSelectionChangeEvent,
   ): Promise<void> {
-    const selections = event.selections.map((x) => x.active.line);
+    const { textEditor } = event;
+    const { version } = textEditor.document;
+    const activeLines = () => textEditor.selections.map((x) => x.active.line);
+    const selections = activeLines();
     if (event.textEditor.document.uri.scheme !== 'file') {
       return;
     }
@@ -161,6 +164,14 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
       workingCopyAnnotations,
       uncommittedChangeDiffs,
     );
+
+    // The cursor or text changed while hg ran, so this would be misplaced
+    if (
+      textEditor.document.version !== version ||
+      activeLines().join() !== selections.join()
+    ) {
+      return;
+    }
 
     const decorations = this.generateDecorations(
       annotations,

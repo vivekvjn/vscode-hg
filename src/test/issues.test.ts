@@ -112,4 +112,71 @@ suite('Reported issues', () => {
     assert.strictEqual(calls[1], calls[0].replace('starts', 'ends'));
     assert.deepStrictEqual(repository.syncCounts, { incoming: 1, outgoing: 1 });
   });
+
+  suite('current line annotation', () => {
+    let provider: CurrentLineAnnotationProvider;
+    let editor: any;
+    let drawn: number[];
+    let annotateCalls: number;
+    let whileAnnotating: () => void;
+
+    const moveTo = (line: number) => {
+      const position = new vscode.Position(line, 0);
+      editor.selections = [new vscode.Selection(position, position)];
+      provider.onTextEditorSelectionChanged({
+        textEditor: editor,
+        selections: editor.selections,
+        kind: undefined,
+      });
+    };
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+    setup(async () => {
+      const file = path.join(tempDir(), 'file');
+      fs.writeFileSync(file, 'a\nb\nc\nd');
+      drawn = [];
+      annotateCalls = 0;
+      whileAnnotating = () => {};
+      editor = {
+        document: await vscode.workspace.openTextDocument(file),
+        setDecorations: (_type: any, decorations: any[]) =>
+          drawn.push(
+            decorations.findIndex((d) => d.renderOptions.after.contentText),
+          ),
+      };
+      const annotation = { hash: '1', user: 'me', description: 'text' };
+      const repository = {
+        show: async () => {
+          annotateCalls++;
+          return 'a\nb\nc\nd';
+        },
+        annotate: async () => {
+          whileAnnotating();
+          return [annotation, annotation, annotation, annotation];
+        },
+      };
+      provider = Object.create(CurrentLineAnnotationProvider.prototype);
+      (provider as any).model = { getRepository: () => repository };
+    });
+
+    test('waits for the cursor to stop', async () => {
+      for (const line of [0, 1, 2, 3]) {
+        moveTo(line);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      await settle();
+      assert.strictEqual(annotateCalls, 1);
+      assert.deepStrictEqual(drawn, [3]);
+    });
+
+    test('drops a result for a line the cursor has left', async () => {
+      whileAnnotating = () => {
+        whileAnnotating = () => {};
+        moveTo(2);
+      };
+      moveTo(1);
+      await settle();
+      assert.deepStrictEqual(drawn, [2]);
+    });
+  });
 });
