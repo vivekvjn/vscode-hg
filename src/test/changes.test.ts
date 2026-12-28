@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { CommandCenter } from '../commands';
 import { HgDecorationProvider } from '../decorationProvider';
 import { Model } from '../model';
 import { Repository } from '../repository';
@@ -13,6 +14,7 @@ suite('Viewing and reverting changes', () => {
   let model: Model;
   let root: string;
   let repository: Repository;
+  const commandCenter: CommandCenter = Object.create(CommandCenter.prototype);
 
   const uri = (name: string) => vscode.Uri.file(path.join(root, name));
   const run = (...args: string[]) =>
@@ -23,6 +25,7 @@ suite('Viewing and reverting changes', () => {
   suiteSetup(async () => {
     const extension = vscode.extensions.getExtension('vivekvijayan.hg');
     model = await extension!.activate();
+    (commandCenter as any).model = model;
   });
 
   setup(async () => {
@@ -61,6 +64,35 @@ suite('Viewing and reverting changes', () => {
     run('remove', '-q', 'removed');
     fs.rmSync(path.join(root, 'missing'));
     run('rename', '-q', 'old', 'new');
+  }
+
+  /** Records what is passed to VS Code's multiple file diff editor. */
+  async function recordChanges(action: () => Promise<any>) {
+    const commands = vscode.commands as any;
+    const original = commands.executeCommand;
+    let recorded: any[] = [];
+    commands.executeCommand = async (id: string, ...args: any[]) => {
+      if (id === 'vscode.changes') {
+        recorded = args;
+      }
+      return original.call(commands, id, ...args);
+    };
+    try {
+      await action();
+    } finally {
+      commands.executeCommand = original;
+    }
+
+    const contents = async (side?: vscode.Uri) =>
+      side && Buffer.from(await vscode.workspace.fs.readFile(side)).toString();
+    const files: { [name: string]: (string | undefined)[] } = {};
+    for (const [label, left, right] of recorded[1] || []) {
+      files[path.basename(label.fsPath)] = [
+        await contents(left),
+        await contents(right),
+      ];
+    }
+    return { title: recorded[0], files };
   }
 
   test('shows the status of files', async () => {
@@ -108,5 +140,54 @@ suite('Viewing and reverting changes', () => {
       await config().update('decorations.enabled', undefined, global);
       provider.dispose();
     }
+  });
+
+  const MODIFIED = ['modified\n1\n2\n3\n', 'modified\n1\nchanged\n3\n'];
+
+  test('opens all changes together', async () => {
+    makeChanges();
+    await open();
+    const all = await recordChanges(() =>
+      commandCenter.viewAllChanges(repository),
+    );
+    assert.deepStrictEqual(all.files.modified, MODIFIED);
+    assert.deepStrictEqual(all.files.added, [undefined, 'added\n']);
+    assert.deepStrictEqual(all.files.removed, [
+      'removed\n1\n2\n3\n',
+      undefined,
+    ]);
+    assert.deepStrictEqual(all.files.missing, [
+      'missing\n1\n2\n3\n',
+      undefined,
+    ]);
+    assert.deepStrictEqual(all.files.new, ['old\n1\n2\n3\n', 'old\n1\n2\n3\n']);
+    assert.strictEqual(all.files.untracked, undefined);
+
+    await repository.stage(uri('modified'));
+    const staged = await recordChanges(() =>
+      commandCenter.viewGroupChanges(repository.stagingGroup.resourceGroup),
+    );
+    assert.deepStrictEqual(staged.files, { modified: MODIFIED });
+  });
+
+  test('opens a whole commit', async () => {
+    makeChanges();
+    run('commit', '-q', '-A', '-m', 'second\n\nmore');
+    await open();
+    const view = async (rev: string) => {
+      const commit = await repository.getCommitDetails(rev);
+      const { viewCommit } = commandCenter.createLogMenuAPI(repository);
+      return recordChanges(() => viewCommit(commit));
+    };
+
+    const second = await view('1');
+    assert.match(second.title, /^[0-9a-f]{12} - second$/);
+    assert.deepStrictEqual(second.files.modified, MODIFIED);
+    assert.deepStrictEqual(second.files.added, [undefined, 'added\n']);
+    assert.deepStrictEqual(second.files.missing[1], undefined);
+    assert.deepStrictEqual(second.files.new[0], 'old\n1\n2\n3\n');
+
+    const first = await view('0');
+    assert.deepStrictEqual(first.files.old, [undefined, 'old\n1\n2\n3\n']);
   });
 });

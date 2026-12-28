@@ -171,6 +171,18 @@
         "category": "Hg"
       },
       {
+        "command": "hg.viewAllChanges",
+        "title": "%command.viewAllChanges%",
+        "category": "Hg",
+        "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "hg.viewGroupChanges",
+        "title": "%command.viewGroupChanges%",
+        "category": "Hg",
+        "icon": "$(diff-multiple)"
+      },
+      {
         "command": "hg.mergeAbort",
         "title": "%command.mergeAbort%",
         "category": "Hg"
@@ -525,6 +537,14 @@
           "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
+          "command": "hg.viewAllChanges",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.viewGroupChanges",
+          "when": "false"
+        },
+        {
           "command": "hg.mergeAbort",
           "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
@@ -671,6 +691,11 @@
           "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
+          "command": "hg.viewAllChanges",
+          "group": "0_view",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
+        },
+        {
           "command": "hg.mergeAbort",
           "group": "5_merge",
           "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
@@ -694,6 +719,16 @@
         }
       ],
       "scm/resourceGroup/context": [
+        {
+          "command": "hg.viewGroupChanges",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup != untracked",
+          "group": "inline@1"
+        },
+        {
+          "command": "hg.viewGroupChanges",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup != untracked",
+          "group": "0_view"
+        },
         {
           "command": "hg.unstageAll",
           "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == staging",

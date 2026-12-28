@@ -46,6 +46,8 @@
 
 - Show the status of files in the explorer and on editor tabs.
 
+- View all changes, or a whole commit, in one editor.
+
 ## Initialize a new repo
 
 ![Init a repo](images/init.gif)

@@ -605,6 +605,68 @@ export class CommandCenter {
     textEditor.revealRange(visibleRangesBeforeRevert[0]);
   }
 
+  @command('hg.viewGroupChanges')
+  async viewGroupChanges(group: SourceControlResourceGroup): Promise<void> {
+    await this.openAllChanges(group.label, group.resourceStates as Resource[]);
+  }
+
+  @command('hg.viewAllChanges', { repository: true })
+  async viewAllChanges(repository: Repository): Promise<void> {
+    await this.openAllChanges(localize('all changes', 'All Changes'), [
+      ...repository.conflictGroup.resources,
+      ...repository.mergeGroup.resources,
+      ...repository.stagingGroup.resources,
+      ...repository.workingDirectoryGroup.resources,
+    ]);
+  }
+
+  private async openAllChanges(
+    title: string,
+    resources: Resource[],
+  ): Promise<void> {
+    if (!resources.length) {
+      await interaction.informNoChangesToView();
+      return;
+    }
+
+    await commands.executeCommand(
+      'vscode.changes',
+      `Hg: ${title}`,
+      resources.map((r) => {
+        const isGone =
+          r.status === Status.DELETED || r.status === Status.MISSING;
+        const isNew =
+          r.status === Status.UNTRACKED ||
+          (r.status === Status.ADDED && !r.renameResourceUri);
+        return [
+          r.resourceUri,
+          isNew ? undefined : toHgUri(r.original, '.'),
+          isGone ? undefined : r.resourceUri,
+        ];
+      }),
+    );
+  }
+
+  private async viewCommit(
+    repository: Repository,
+    commit: CommitDetails,
+  ): Promise<void> {
+    const parent = commit.parent1 ? commit.parent1.hash : 'null';
+    await commands.executeCommand(
+      'vscode.changes',
+      `${commit.hash.slice(0, 12)} - ${commit.message.split('\n')[0]}`,
+      commit.files.map((file) => {
+        const uri = repository.toUri(file.rename || file.path);
+        const isNew = file.status === 'A' && !file.rename;
+        return [
+          uri,
+          isNew ? undefined : toHgUri(repository.toUri(file.path), parent),
+          file.status === 'R' ? undefined : toHgUri(uri, commit.hash),
+        ];
+      }),
+    );
+  }
+
   @command('hg.markResolved')
   async markResolved(
     ...resourceStates: SourceControlResourceState[]
@@ -1441,6 +1503,8 @@ export class CommandCenter {
       },
       diffToParent: (file: IFileStatus, commit: CommitDetails) =>
         this.diffFile(repository, commit.parent1, commit, file),
+      viewCommit: (commit: CommitDetails) =>
+        this.viewCommit(repository, commit),
     };
   }
 

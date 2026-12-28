@@ -159,6 +159,12 @@ export namespace interaction {
     return choice === abort;
   }
 
+  export function informNoChangesToView(): Thenable<string | undefined> {
+    return window.showInformationMessage(
+      localize('no changes to view', 'There are no changes to view.'),
+    );
+  }
+
   export function informNoChangesToCommit(
     this: void,
   ): Thenable<string | undefined> {
@@ -813,6 +819,15 @@ export namespace interaction {
     const backToSelfRunnable = () =>
       presentCommitDetails(details, back, commands);
     const items = [
+      ...(details.files.length
+        ? [
+            new LiteralRunnableQuickPickItem(
+              `$(diff-multiple) ${localize('view all changes', 'View all changes')}`,
+              '',
+              () => commands.viewCommit(details),
+            ),
+          ]
+        : []),
       asLabelItem('Files', undefined, backToSelfRunnable),
       ...filePickItems,
     ];
@@ -1324,4 +1339,5 @@ export interface LogMenuAPI {
   getLogEntries(options: LogEntriesOptions): Promise<Commit[]>;
   diffToLocal: (file: IFileStatus, commit: CommitDetails) => any;
   diffToParent: (file: IFileStatus, commit: CommitDetails) => any;
+  viewCommit: (commit: CommitDetails) => any;
 }
