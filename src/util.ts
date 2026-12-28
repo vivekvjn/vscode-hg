@@ -218,8 +218,8 @@ export function isSameOrInside(
   );
 }
 
-export async function writeStringToTempFile(
-  contents: string,
+export async function writeToTempFile(
+  contents: Buffer,
   disposables?: IDisposable[],
 ): Promise<string> {
   const tempFile = await createTempFile();

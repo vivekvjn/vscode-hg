@@ -5,7 +5,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as path from 'path';
-import * as os from 'os';
 import * as cp from 'child_process';
 import {
   assign,
@@ -15,12 +14,17 @@ import {
   dispose,
   mkdirp,
   asciiOnly,
-  writeStringToTempFile,
+  writeToTempFile,
 } from './util';
 import { EventEmitter, Event, workspace, Disposable, Uri } from 'vscode';
-import { HgCommandServer } from './hgserve';
-
-const isWindows = os.platform() === 'win32';
+import { HgCommandServer, IRawResult } from './hgserve';
+import {
+  decode,
+  encode,
+  Encodings,
+  findEncodings,
+  hgEnvironment,
+} from './encoding';
 
 export interface IHg {
   path: string;
@@ -236,15 +240,13 @@ export class HgFinder {
   }
 }
 
-export interface IExecutionResult<T extends string | Buffer> {
+export interface IExecutionResult {
   exitCode: number;
-  stdout: T;
+  stdout: string;
   stderr: string;
 }
 
-export async function exec(
-  child: cp.ChildProcess,
-): Promise<IExecutionResult<Buffer>> {
+export async function exec(child: cp.ChildProcess): Promise<IRawResult> {
   if (!child.stdout || !child.stderr) {
     throw new HgError({
       message: 'Failed to get stdout or stderr from git process.',
@@ -283,14 +285,14 @@ export async function exec(
         c(Buffer.concat(buffers as Uint8Array[])),
       );
     }),
-    new Promise<string>((c) => {
+    new Promise<Buffer>((c) => {
       const buffers: Buffer[] = [];
       on(child.stderr!, 'data', (b: Buffer) => buffers.push(b));
       once(child.stderr!, 'close', () =>
-        c(Buffer.concat(buffers as Uint8Array[]).toString('utf8')),
+        c(Buffer.concat(buffers as Uint8Array[])),
       );
     }),
-  ]) as Promise<[number, Buffer, string]>;
+  ]) as Promise<[number, Buffer, Buffer]>;
 
   try {
     const [exitCode, stdout, stderr] = await result;
@@ -298,6 +300,11 @@ export async function exec(
   } finally {
     dispose(disposables);
   }
+}
+
+interface OutputOptions {
+  output?: 'text' | 'fileNames' | 'utf-8'; // which encoding it has
+  useServer?: boolean;
 }
 
 export interface IHgErrorData {
@@ -418,6 +425,7 @@ export class Hg {
   private useServer: boolean;
   private disposables: Disposable[] = [];
   private openRoots = new Set<string>();
+  readonly encodings: Promise<Encodings>;
 
   private _onOutput = new EventEmitter<string>();
   get onOutput(): Event<string> {
@@ -428,6 +436,7 @@ export class Hg {
     this.hgPath = options.hgPath;
     this.version = options.version;
     this.instrumentEnabled = options.enableInstrumentation;
+    this.encodings = findEncodings(this.hgPath);
 
     workspace.onDidChangeConfiguration(
       () => this.onConfigurationChange(),
@@ -535,7 +544,7 @@ export class Hg {
 
   async getRepositoryRoot(path: string): Promise<string> {
     const result = await this.exec(path, ['root'], {
-      stdoutIsBinaryEncodedInWindows: true,
+      output: 'fileNames',
     });
     return result.stdout.trim();
   }
@@ -544,7 +553,7 @@ export class Hg {
     cwd: string,
     args: string[],
     options: any = {},
-  ): Promise<IExecutionResult<string>> {
+  ): Promise<IExecutionResult> {
     options = { cwd, ...options };
     return await this._exec(args, options);
   }
@@ -569,34 +578,42 @@ export class Hg {
   private async _exec(
     args: string[],
     options: any = {},
-  ): Promise<IExecutionResult<string>> {
+  ): Promise<IExecutionResult> {
     const startTimeHR = process.hrtime();
 
-    let result: IExecutionResult<string>;
+    const { output, useServer = true }: OutputOptions = options;
+    const encodings = await this.encodings;
+    // hg encodes its arguments when it is run normally, but not in a server
+    const canSend =
+      (encodings.text === 'utf-8' && encodings.fileNames === 'utf-8') ||
+      args.every(asciiOnly);
+
+    let raw: IRawResult;
     // a server can only run commands in its own repository
     const entry = this.servers.get(options.cwd);
-    if (entry && entry.server && !options.input) {
-      result = await this.runServerCommand(entry.server, args, options);
+    if (entry && entry.server && !options.input && canSend && useServer) {
+      raw = await this.runServerCommand(entry.server, args, options);
     } else {
       const child = this.spawn(args, options);
       if (options.input) {
         child.stdin.end(options.input, 'utf8');
       }
 
-      const bufferResult = await exec(child);
+      raw = await exec(child);
 
-      if (options.log !== false && bufferResult.stderr.length > 0) {
-        this.log(`${bufferResult.stderr}\n`);
+      if (options.log !== false && raw.stderr.length > 0) {
+        this.log(`${decode(raw.stderr, encodings.text)}\n`);
       }
-
-      const stdoutEncoding =
-        isWindows && options.stdoutIsBinaryEncodedInWindows ? 'binary' : 'utf8';
-      result = {
-        exitCode: bufferResult.exitCode,
-        stdout: bufferResult.stdout.toString(stdoutEncoding),
-        stderr: bufferResult.stderr,
-      };
     }
+
+    const result: IExecutionResult = {
+      exitCode: raw.exitCode,
+      stdout: decode(
+        raw.stdout,
+        output === 'utf-8' ? output : encodings[output || 'text'],
+      ),
+      stderr: decode(raw.stderr, encodings.text),
+    };
 
     if (this.instrumentEnabled) {
       const durationHR = process.hrtime(startTimeHR);
@@ -628,7 +645,7 @@ export class Hg {
         this.log(`${result.stdout}\n${result.stderr}\n`);
       }
 
-      return Promise.reject<IExecutionResult<string>>(
+      return Promise.reject<IExecutionResult>(
         new HgError({
           message: 'Failed to execute hg',
           stdout: result.stdout,
@@ -657,8 +674,7 @@ export class Hg {
     }
 
     options.env = {
-      HGENCODING: 'utf-8', // allow user's env to overwrite this
-      ...process.env,
+      ...hgEnvironment(),
       ...options.env,
       HGPLAIN: '',
       VSCODE_HG_COMMAND: args[0],
@@ -725,10 +741,7 @@ export class Repository {
   }
 
   // TODO@Joao: rename to exec
-  async run(
-    args: string[],
-    options: any = {},
-  ): Promise<IExecutionResult<string>> {
+  async run(args: string[], options: any = {}): Promise<IExecutionResult> {
     return await this.hg.exec(this.repositoryRoot, args, options);
   }
 
@@ -816,7 +829,10 @@ export class Repository {
     if (ref) {
       args.push('-r', ref);
     }
-    const result = await this.run(args, { logErrors: false });
+    const result = await this.run(args, {
+      logErrors: false,
+      output: 'utf-8',
+    });
     return result.stdout;
   }
 
@@ -839,7 +855,7 @@ export class Repository {
         exitCode,
       });
 
-      if (/exists on disk, but not in/.test(stderr)) {
+      if (/exists on disk, but not in/.test(stderr.toString())) {
         err.hgErrorCode = HgErrorCodes.NoSuchFile;
       }
 
@@ -910,18 +926,24 @@ export class Repository {
       args.push(...opts.fileList);
     }
 
+    let useServer = true;
     if (asciiOnly(message)) {
       args.push('-m', message || '');
     } else {
-      const commitMessageFsPath = await writeStringToTempFile(
-        message,
-        disposables,
-      );
-      args.push('-l', commitMessageFsPath);
+      const { text } = await this.hg.encodings;
+      let contents = encode(message, text);
+      if (!contents) {
+        // This works unless the username or path needs the usual encoding.
+        // A server would keep using UTF-8 for later commands.
+        contents = Buffer.from(message, 'utf8');
+        args.push('--encoding', 'utf-8');
+        useServer = false;
+      }
+      args.push('-l', await writeToTempFile(contents, disposables));
     }
 
     try {
-      await this.run(args);
+      await this.run(args, { useServer });
     } catch (err) {
       if (/not possible because you have unmerged files/.test(err.stderr)) {
         err.hgErrorCode = HgErrorCodes.UnmergedChanges;
@@ -1115,7 +1137,7 @@ export class Repository {
     const result = await this.run(
       ['shelve', '--config', 'extensions.shelve=', '--list', '--quiet'],
       {
-        stdoutIsBinaryEncodedInWindows: true,
+        output: 'fileNames',
       },
     );
     const shelves = result.stdout
@@ -1480,13 +1502,15 @@ export class Repository {
       '-r',
       '.',
       '-T',
-      '{desc}',
+      '{desc|json}', // unlike plain text, this has every character
     ]);
-    return message;
+    return JSON.parse(message);
   }
 
   async getResolveList(): Promise<IFileStatus[]> {
-    const resolveResult = await this.run(['resolve', '--list']);
+    const resolveResult = await this.run(['resolve', '--list'], {
+      output: 'fileNames',
+    });
     const resolve = resolveResult.stdout;
     return this.parseStatusLines(resolve);
   }
@@ -1499,7 +1523,7 @@ export class Repository {
     }
 
     const executionResult = await this.run(args, {
-      stdoutIsBinaryEncodedInWindows: true,
+      output: 'fileNames',
     }); // quiet, include renames/copies
     const status = executionResult.stdout;
     return this.parseStatusLines(status);
@@ -1609,7 +1633,7 @@ export class Repository {
       args.push(...filePaths);
     }
 
-    const result = await this.run(args);
+    const result = await this.run(args, { output: 'utf-8' });
     return JSON.parse(result.stdout.trim()) as NativeCommit[];
   }
 

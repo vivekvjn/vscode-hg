@@ -1,5 +1,6 @@
 import { spawn, ChildProcess } from 'child_process';
 import { interaction } from './interaction';
+import { decode, hgEnvironment, toDecoderName } from './encoding';
 import { EventEmitter } from 'vscode';
 
 export interface Deferred<T> {
@@ -17,10 +18,11 @@ export function defer<T>(): Deferred<T> {
   return deferred;
 }
 
-export interface IExecutionResult {
+/** What a command wrote, before decoding, as its encoding depends on the command. */
+export interface IRawResult {
   exitCode: number;
-  stdout: string;
-  stderr: string;
+  stdout: Buffer;
+  stderr: Buffer;
 }
 
 type Logger = (text: string) => void;
@@ -29,19 +31,19 @@ type Logger = (text: string) => void;
 export class HgCommandServer {
   private running = true;
   private stopWhenQueueEmpty = false;
-  private commandQueue: Deferred<IExecutionResult>[] = [];
+  private commandQueue: Deferred<IRawResult>[] = [];
   private channelProcessor: ChannelProcessor;
 
   private constructor(
     private serverProcess: ChildProcess,
-    private encoding: BufferEncoding,
+    encoding: string,
     private logger: Logger,
     private onUnexpectedExit: () => void,
   ) {
     this.channelProcessor = new ChannelProcessor(encoding, async (body) => {
       const response = await interaction.handleChoices(body);
       if (this.running) {
-        await serverSendLineInput(serverProcess, encoding, response);
+        await serverSendLineInput(serverProcess, response);
       }
     });
     this.channelProcessor.event((result) => {
@@ -76,8 +78,7 @@ export class HgCommandServer {
       {
         cwd: repository,
         env: {
-          HGENCODING: 'UTF-8', // allow user's env to overwrite this
-          ...process.env,
+          ...hgEnvironment(),
           HGPLAIN: '',
           LC_ALL: 'en_US.UTF-8',
           LANG: 'en_US.UTF-8',
@@ -93,7 +94,7 @@ export class HgCommandServer {
       }
       return new HgCommandServer(
         serverProcess,
-        Buffer.isEncoding(encoding) ? encoding : 'utf8',
+        toDecoderName(encoding),
         logger,
         onUnexpectedExit,
       );
@@ -119,15 +120,15 @@ export class HgCommandServer {
     this.rejectQueue();
   }
 
-  /** Run a command */
-  public runcommand(...args: string[]): Promise<IExecutionResult> {
+  /** Runs a command. Its arguments must be ASCII unless hg is using UTF-8. */
+  public runcommand(...args: string[]): Promise<IRawResult> {
     if (!this.running) {
       return Promise.reject(new Error('hg command server is not running'));
     }
 
-    const result = defer<IExecutionResult>();
+    const result = defer<IRawResult>();
     this.commandQueue.push(result);
-    serverSendCommand(this.serverProcess, this.encoding, 'runcommand', args);
+    serverSendCommand(this.serverProcess, 'runcommand', args);
     return result.promise;
   }
 
@@ -198,14 +199,14 @@ export function parseHello(hello: string): {
   };
 }
 
-class ChannelProcessor extends EventEmitter<IExecutionResult> {
+class ChannelProcessor extends EventEmitter<IRawResult> {
   private outputBodies: Buffer[];
   private errorBodies: Buffer[];
   private exitCode: number | undefined;
   private input: StreamReader;
 
   constructor(
-    private encoding: BufferEncoding,
+    private encoding: string,
     private lineInputHandler: (body: string, limit: number) => Promise<void>,
   ) {
     super();
@@ -224,11 +225,6 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
     this.exitCode = undefined;
   }
 
-  // a character can be split over two messages, so join before decoding
-  private decode(bodies: Buffer[]): string {
-    return Buffer.concat(bodies).toString(this.encoding);
-  }
-
   private async process() {
     while (true) {
       const chan = await this.input.readChar();
@@ -241,7 +237,7 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
           break;
 
         case LINE_CHANNEL:
-          const body = this.decode(this.outputBodies);
+          const body = decode(Buffer.concat(this.outputBodies), this.encoding);
           // logger.info(`hgserve:L:${body}`);
           await this.lineInputHandler(body, length);
           break;
@@ -258,9 +254,9 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
       }
 
       if (this.exitCode !== undefined) {
-        const stdout = this.decode(this.outputBodies);
-        const stderr = this.decode(this.errorBodies);
-        const result = <IExecutionResult>{
+        const stdout = Buffer.concat(this.outputBodies);
+        const stderr = Buffer.concat(this.errorBodies);
+        const result: IRawResult = {
           stdout,
           stderr,
           exitCode: this.exitCode,
@@ -369,7 +365,6 @@ function lengthPrefixed(data: Buffer): Buffer {
 
 function serverSendCommand(
   server: ChildProcess,
-  encoding: BufferEncoding,
   cmd: string,
   args: string[],
 ): Promise<void> {
@@ -377,20 +372,16 @@ function serverSendCommand(
     server,
     Buffer.concat([
       Buffer.from(`${cmd}\n`, 'ascii'),
-      lengthPrefixed(Buffer.from(args.join('\0'), encoding)),
+      lengthPrefixed(Buffer.from(args.join('\0'), 'utf8')),
     ]),
   );
 }
 
 function serverSendLineInput(
   server: ChildProcess,
-  encoding: BufferEncoding,
   text: string,
 ): Promise<void> {
-  return writeToStdin(
-    server,
-    lengthPrefixed(Buffer.from(`${text}\n`, encoding)),
-  );
+  return writeToStdin(server, lengthPrefixed(Buffer.from(`${text}\n`, 'utf8')));
 }
 
 // a failed write is reported by stdin's error event and the server's exit

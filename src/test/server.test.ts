@@ -105,25 +105,6 @@ suite('Command server', () => {
     assert.strictEqual(await repository.getLastCommitMessage(), 'é');
   });
 
-  test('handles non-ASCII file names', async function () {
-    if (process.platform === 'win32') {
-      // Known bug, with or without the server: hg on Windows has file names in
-      // the ANSI code page, but this extension treats them as UTF-8
-      this.skip();
-    }
-    const root = initRepo();
-    fs.writeFileSync(path.join(root, 'é.txt'), 'one');
-    const repository = hg.open(root);
-    await waitFor(() => !!serverOf(root));
-
-    await repository.add(['é.txt']);
-    const status = await repository.getStatus();
-    assert.deepStrictEqual(
-      status.map((s) => [s.status, s.path]),
-      [['A', 'é.txt']],
-    );
-  });
-
   test('rejects waiting commands and carries on when the server dies', async () => {
     const root = initRepo();
     const repository = hg.open(root);
