@@ -93,4 +93,23 @@ suite('Reported issues', () => {
     await commandCenter.commitWithInput(repository);
     assert.strictEqual(await repository.getLastCommitMessage(), 'second');
   });
+
+  test('counts incoming and outgoing one at a time', async () => {
+    const repository = await openRepository(initRepo());
+    const calls: string[] = [];
+    const count = (name: string) => async () => {
+      calls.push(`${name} starts`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      calls.push(`${name} ends`);
+      return 1;
+    };
+    const inner = (repository as any).repository;
+    inner.countIncoming = count('incoming');
+    inner.countOutgoing = count('outgoing');
+
+    await repository.countIncomingOutgoingAfterDelay(undefined, 0);
+    assert.strictEqual(calls.length, 4);
+    assert.strictEqual(calls[1], calls[0].replace('starts', 'ends'));
+    assert.deepStrictEqual(repository.syncCounts, { incoming: 1, outgoing: 1 });
+  });
 });

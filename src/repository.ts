@@ -1157,7 +1157,9 @@ export class Repository implements IDisposable, QuickDiffProvider {
       await delay(delayMillis);
     }
     const options: SyncOptions = await this.createSyncOptions();
-    this._syncCounts.incoming = await this.repository.countIncoming(options);
+    this._syncCounts.incoming = await this.contactRemote(() =>
+      this.repository.countIncoming(options),
+    );
     this._onDidChangeInOutState.fire();
   }
 
@@ -1179,8 +1181,16 @@ export class Repository implements IDisposable, QuickDiffProvider {
       await delay(delayMillis);
     }
     const options: SyncOptions = await this.createSyncOptions();
-    this._syncCounts.outgoing = await this.repository.countOutgoing(options);
+    this._syncCounts.outgoing = await this.contactRemote(() =>
+      this.repository.countOutgoing(options),
+    );
     this._onDidChangeInOutState.fire();
+  }
+
+  // One at a time, as some extensions (e.g. hg-git) lock the repository
+  @sequentialize
+  private contactRemote<T>(count: () => Promise<T>): Promise<T> {
+    return count();
   }
 
   @sequentialize
