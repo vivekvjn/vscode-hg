@@ -51,6 +51,7 @@ import {
   isSameOrInside,
 } from './util';
 import { memoize, throttle, debounce, sequentialize } from './decorators';
+import { encode } from './encoding';
 import { StatusBarCommands } from './statusbar';
 import typedConfig, { PushPullScopeOptions } from './config';
 
@@ -1226,7 +1227,10 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return await this.run(Operation.Push, async () => {
       try {
         this._lastPushPath = path;
-        await this.repository.push(path, options);
+        const result = await this.repository.push(path, options);
+        if (result.nothingToPush) {
+          interaction.informNothingToPush(result.secretCount);
+        }
       } catch (e) {
         if (
           e instanceof HgError &&
@@ -1284,6 +1288,11 @@ export class Repository implements IDisposable, QuickDiffProvider {
         throw e;
       }
     });
+  }
+
+  @sequentialize
+  async mergeAbort(): Promise<void> {
+    await this.run(Operation.Merge, () => this.repository.mergeAbort());
   }
 
   repositoryContains(uri: Uri): boolean {
@@ -1732,6 +1741,25 @@ export class Repository implements IDisposable, QuickDiffProvider {
     const exists = await new Promise((c, _e) => fs.exists(filePath, c));
     if (exists) {
       return filePath;
+    }
+  }
+
+  /** Sets the username to commit with, for this repository only. */
+  async setUsername(username: string): Promise<void> {
+    const { hg } = this.repository;
+    const { text } = await hg.encodings;
+    const setting = encode(`\n[ui]\nusername = ${username}\n`, text);
+    if (!setting) {
+      throw new Error(
+        localize(
+          'username encoding',
+          "The username has characters that aren't in the system's encoding.",
+        ),
+      );
+    }
+    await fs.promises.appendFile(this.hgrcPath, setting);
+    if (typedConfig.commandMode === 'server') {
+      hg.onConfigurationChange(true); // a server has read the old settings
     }
   }
 

@@ -79,6 +79,11 @@ export interface PurgeOptions {
   all?: boolean;
 }
 
+export interface IPushResult {
+  nothingToPush: boolean;
+  secretCount: number; // changesets left out as they are secret
+}
+
 export interface IMergeResult {
   unresolvedCount: number;
 }
@@ -407,6 +412,7 @@ export const HgErrorCodes = {
   BranchAlreadyExists: 'BranchAlreadyExists',
   NoRollbackInformationAvailable: 'NoRollbackInformationAvailable',
   UntrackedFilesDiffer: 'UntrackedFilesDiffer',
+  NoMergeInProgress: 'NoMergeInProgress',
   NothingToRebase: 'NothingToRebase',
   NoRebaseInProgress: 'NoRebaseInProgress',
   DefaultRepositoryNotConfigured: 'DefaultRepositoryNotConfigured',
@@ -636,6 +642,8 @@ export class Hg {
         hgErrorCode = HgErrorCodes.NotAnHgRepository;
       } else if (/no such file/.test(result.stderr)) {
         hgErrorCode = HgErrorCodes.NoSuchFile;
+      } else if (/no username supplied/.test(result.stderr)) {
+        hgErrorCode = HgErrorCodes.NoUserNameConfigured;
       } else if (/unknown command/.test(result.stderr)) {
         hgErrorCode = HgErrorCodes.ExtensionMissing;
         result.stderr = result.stderr.replace(
@@ -915,7 +923,8 @@ export class Repository {
     } = Object.create(null),
   ): Promise<void> {
     const disposables: IDisposable[] = [];
-    const args = ['commit'];
+    // otherwise hg makes up a username if there is none, instead of failing
+    const args = ['commit', '--config', 'ui.interactive=True'];
 
     if (opts.addRemove) {
       args.push('--addremove');
@@ -1392,8 +1401,8 @@ export class Repository {
     }
   }
 
-  async push(path?: string, options?: PushOptions): Promise<void> {
-    const args = ['push', '-q'];
+  async push(path?: string, options?: PushOptions): Promise<IPushResult> {
+    const args = ['push']; // not quiet, to know if nothing was pushed
 
     if (options && options.allowPushNewBranches) {
       args.push('--new-branch');
@@ -1415,9 +1424,17 @@ export class Repository {
 
     try {
       await this.run(args);
+      return { nothingToPush: false, secretCount: 0 };
     } catch (err) {
       if (err instanceof HgError && err.exitCode === 1) {
-        return;
+        // it also exits with 1 when it only pushed bookmarks
+        const output = err.stdout || '';
+        const secret = /ignored (\d+) secret/.exec(output);
+        return {
+          nothingToPush:
+            /no changes found/.test(output) && !/ing bookmark /.test(output),
+          secretCount: secret ? parseInt(secret[1]) : 0,
+        };
       }
 
       if (
@@ -1440,6 +1457,17 @@ export class Repository {
         }
       }
 
+      throw err;
+    }
+  }
+
+  async mergeAbort(): Promise<void> {
+    try {
+      await this.run(['merge', '--abort']);
+    } catch (err) {
+      if (/no merge in progress/.test(err.stderr || '')) {
+        err.hgErrorCode = HgErrorCodes.NoMergeInProgress;
+      }
       throw err;
     }
   }

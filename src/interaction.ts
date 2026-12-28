@@ -119,6 +119,46 @@ export namespace interaction {
     );
   }
 
+  export function informNothingToPush(
+    secretCount: number,
+  ): Thenable<string | undefined> {
+    return window.showInformationMessage(
+      secretCount
+        ? localize(
+            'nothing to push secret',
+            'There is nothing to push. Secret changesets left out: {0}.',
+            secretCount,
+          )
+        : localize('nothing to push', 'There is nothing to push.'),
+    );
+  }
+
+  export function inputUsername(): Thenable<string | undefined> {
+    return window
+      .showInputBox({
+        prompt: localize(
+          'input username',
+          'Mercurial needs a username to commit with. It will be saved for this repository.',
+        ),
+        placeHolder: localize('username example', 'Name <email@example.com>'),
+        ignoreFocusOut: true,
+      })
+      .then((username) => username && username.trim());
+  }
+
+  export async function confirmAbortMerge(): Promise<boolean> {
+    const abort = localize('abort merge', 'Abort Merge');
+    const choice = await window.showWarningMessage(
+      localize(
+        'confirm abort merge',
+        'Are you sure you want to abort the merge? Any conflicts you have resolved will be lost.',
+      ),
+      { modal: true },
+      abort,
+    );
+    return choice === abort;
+  }
+
   export function informNoChangesToCommit(
     this: void,
   ): Thenable<string | undefined> {
@@ -351,6 +391,18 @@ export namespace interaction {
       case HgErrorCodes.NothingToRebase:
         message = localize('nothing to rebase', 'Nothing to rebase.');
         type = 'warning';
+        options.modal = false;
+        break;
+      case HgErrorCodes.NoMergeInProgress:
+        message = localize('no merge in progress', 'No merge in progress.');
+        type = 'warning';
+        options.modal = false;
+        break;
+      case HgErrorCodes.NoUserNameConfigured:
+        message = localize(
+          'no username',
+          "Mercurial doesn't have a username to use. Set 'username' under [ui] in your .hgrc file.",
+        );
         options.modal = false;
         break;
       case HgErrorCodes.NoRebaseInProgress:

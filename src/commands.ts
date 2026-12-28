@@ -886,7 +886,23 @@ export class CommandCenter {
       return false;
     }
 
-    await repository.commit(message, opts);
+    try {
+      await repository.commit(message, opts);
+    } catch (e) {
+      if (
+        !(e instanceof HgError) ||
+        e.hgErrorCode !== HgErrorCodes.NoUserNameConfigured
+      ) {
+        throw e;
+      }
+
+      const username = await interaction.inputUsername();
+      if (!username) {
+        return false;
+      }
+      await repository.setUsername(username);
+      await repository.commit(message, opts);
+    }
 
     return true;
   }
@@ -1125,6 +1141,13 @@ export class CommandCenter {
 
     const pullOptions = await repository.createPullOptions();
     await repository.pull(pullOptions);
+  }
+
+  @command('hg.mergeAbort', { repository: true })
+  async mergeAbort(repository: Repository): Promise<void> {
+    if (await interaction.confirmAbortMerge()) {
+      await repository.mergeAbort();
+    }
   }
 
   @command('hg.mergeWithLocal', { repository: true })
