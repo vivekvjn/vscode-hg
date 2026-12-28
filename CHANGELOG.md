@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [2.2.0](https://github.com/vivekvjn/vscode-hg/compare/v2.1.0...v2.2.0) (2026-12-28)
+
+See who last changed the line you are on, and file statuses that look like Git's.
+
+### Before you update
+
+- The end of the current line now shows who last changed it. To turn that off, set `hg.lineAnnotationEnabled` to `false`.
+- Untracked files are now marked `U` instead of `?`, and files deleted without telling Mercurial `D` instead of `!`, as with Git.
+- The setting `hg.decorations.enabled` is gone. To hide statuses, use VS Code's own `explorer.decorations.badges`, `explorer.decorations.colors` and `workbench.editor.decorations.*`.
+- The setting `hg.pushPullBranch` is gone too, as it had no effect any more. Use `hg.pushPullScope`.
+
+### What's new
+
+- **Who changed this line**, such as `You, 2 weeks ago • Greet in French`. It appears as soon as you open a file, and is kept up to date after commits.
+- **Add to .hgignore** from the menu of an untracked file.
+- **Plain coloured letters** for the status of files in the Source Control view, which are easier to read than the old icons.
+- The commit message box says which branch you are committing to, and how.
+
+### Faster
+
+- Moving around in large files with annotations on.
+- Working out who changed a large file no longer holds up other commands.
+
+### Fixed
+
+- Commits made outside VS Code are noticed when only a subfolder of the repository is open.
+- Files with a backslash in their name work on Linux and macOS.
+- Incoming and outgoing changes are only counted while you use VS Code, and as often as `hg.autoInOutInterval` says.
+- Dates in annotations could be a day early, and messages were cut off at a `|`.
+
 ## [2.1.0](https://github.com/vivekvjn/vscode-hg/compare/v2.0.5...v2.1.0) (2026-12-28)
 
 The first release since 2022. It adds everything from versions 1.4 to 1.9.1 of the [original extension](https://github.com/mrcrowl/vscode-hg), many new features, and fixes for long-standing problems, most of all on Windows.
@@ -48,6 +78,8 @@ From the original extension:
 - Mercurial is found where TortoiseHg and Homebrew install it on macOS.
 - Clones from Windows paths, or from addresses that end in a slash, get the right folder name.
 - Errors from **Push to...** and from bookmark changes are now shown.
+- Comparing a renamed file right after staging it no longer shows an empty original.
+- Changes to `.hgignore` are noticed with Mercurial 7.2.
 
 ### [2.0.5](https://github.com/vivekvjn/vscode-hg/compare/v2.0.4...v2.0.5) (2022-05-26)
 
