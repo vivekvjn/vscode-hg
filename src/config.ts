@@ -74,10 +74,6 @@ class Config {
     return this.get<PushPullScopeOptions>('pushPullScope', 'all');
   }
 
-  get pushPullBranch(): PushPullScopeOptions {
-    return this.get<PushPullScopeOptions>('pushPullBranch', this.pushPullScope);
-  }
-
   get detectSubrepos(): boolean {
     return this.get('detectSubrepos', true);
   }

@@ -1030,21 +1030,6 @@
           "default": null,
           "isExecutable": true
         },
-        "hg.pushPullBranch": {
-          "type": "string",
-          "description": "%config.pushPullBranch%",
-          "enum": [
-            "all",
-            "current",
-            "default"
-          ],
-          "enumDescriptions": [
-            "%config.pushPullBranch.all%",
-            "%config.pushPullBranch.current%",
-            "%config.pushPullBranch.default%"
-          ],
-          "default": "all"
-        },
         "hg.pushPullScope": {
           "type": "string",
           "description": "%config.pushPullScope%",

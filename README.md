@@ -78,8 +78,6 @@ The defaults suit most people. To change them, search for `hg.` in the VS Code s
 | `hg.detectSubrepos`         | `true`     | Also opens the subrepositories listed in `.hgsub`.                                                                                            |
 | `hg.ignoreMissingHgWarning` | `false`    | Hides the warning shown when `hg` can't be found.                                                                                             |
 
-`hg.pushPullBranch` still works but is deprecated. Use `hg.pushPullScope`.
-
 <details>
 <summary><b>How <code>hg</code> is run</b></summary>
 
