@@ -142,7 +142,7 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
     event: TextEditorSelectionChangeEvent,
   ): Promise<void> {
     const selections = event.selections.map((x) => x.active.line);
-    if (event.textEditor.document.uri.scheme != 'file') {
+    if (event.textEditor.document.uri.scheme !== 'file') {
       return;
     }
     const repo = this.model.getRepository(event.textEditor.document.uri);
@@ -201,7 +201,7 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
   }
 
   formatAnnotation(annotation: ILineAnnotation): string {
-    if (annotation.hash == 'ffffffffffff') {
+    if (annotation.hash === 'ffffffffffff') {
       return 'Uncommitted changes';
     } else {
       return `${annotation.user}, ${annotation.date?.toLocaleDateString()} • ${
@@ -279,7 +279,9 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
   }
 
   clearDecorations(): void {
-    if (this._editor == null) return;
+    if (!this._editor) {
+      return;
+    }
 
     this._editor.setDecorations(gutterDecoration, []);
     this._decorations = undefined;
@@ -294,7 +296,7 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
     let previousHash: string | undefined;
     const decorations = annotations.map((annotation, l) => {
       let text: string;
-      if (annotation.hash != previousHash) {
+      if (annotation.hash !== previousHash) {
         text = this.formatAnnotation(annotation);
         previousHash = annotation.hash;
       } else {
@@ -336,7 +338,7 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
   }
 
   formatAnnotation(annotation: ILineAnnotation): string {
-    if (annotation.hash == 'ffffffffffff') {
+    if (annotation.hash === 'ffffffffffff') {
       return 'Uncommitted changes'.padEnd(GUTTER_CHARACTER_WIDTH);
     } else if (!annotation.description) {
       return annotation.hash.padEnd(GUTTER_CHARACTER_WIDTH);
@@ -409,7 +411,9 @@ export class FileAnnotationController implements Disposable {
   getProvider(
     editor: TextEditor | undefined,
   ): GutterAnnotationProvider | undefined {
-    if (editor == null || editor.document == null) return undefined;
+    if (!editor || !editor.document) {
+      return undefined;
+    }
     const key = this.getProviderKey(editor);
     return this._annotationProviders.get(key);
   }
@@ -463,7 +467,9 @@ export class FileAnnotationController implements Disposable {
     let provider: GutterAnnotationProvider | undefined;
     for (const e of editors) {
       provider = this.getProvider(e);
-      if (provider == null) continue;
+      if (!provider) {
+        continue;
+      }
 
       void provider.restore(e);
     }

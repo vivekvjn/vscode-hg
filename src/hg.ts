@@ -1560,7 +1560,7 @@ export class Repository {
       }
 
       // was it a windows line-ending?
-      if (status.charAt(i + 1) == '\n') {
+      if (status.charAt(i + 1) === '\n') {
         i++;
       }
 

@@ -1569,7 +1569,7 @@ export class CommandCenter {
   async toggleAnnotate(_repository: Repository): Promise<void> {
     const activeEditor = window.activeTextEditor;
     // TODO: allow annotate of a specific hg rev
-    if (!activeEditor || activeEditor.document.uri.scheme != 'file') {
+    if (!activeEditor || activeEditor.document.uri.scheme !== 'file') {
       return;
     }
     try {
