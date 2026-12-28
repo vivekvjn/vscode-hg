@@ -1,13 +1,13 @@
 Push-Location
 
-. .\test\include\util.ps1
+. "$PSScriptRoot\..\include\util.ps1"
 
-$local, $remote = Make-Local-Remote-Repos $PWD
+$local, $remote = Make-Local-Remote-Repos "$PSScriptRoot\.."
 
 # configure vscode settings
 Write-VSCode-Settings $local  @{
     "hg.useBookmarks"      = $false;
-    "hg.autoUpdate"        = $false; 
+    "hg.autoUpdate"        = $true; 
     "hg.autoInOutInterval" = 10;
 }
 
@@ -29,6 +29,6 @@ hg ci -m "Remote commit #2"
 
 Write-Host
 Write-Host "Expect 1 incoming changesets for $local on branch 'okay'" -ForegroundColor Green
-Write-Host "After pull abcd.txt should still contain 'Hello world'" -ForegroundColor Green
+Write-Host "After pull abcd.txt should contain 'Farewell world'" -ForegroundColor Green
 
 Pop-Location

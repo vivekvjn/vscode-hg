@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 function Empty-Directory([string] $path)
 {
-    $_ = Remove-Item "$path\*" -Recurse
+    $_ = Remove-Item "$path\*" -Recurse -Force
 }
 
 function Make-Directory([string] $path)
@@ -30,7 +30,7 @@ function Make-Local-Remote-Repos(
     [ValidateNotNullOrEmpty()] 
     [string] $root= $(throw "Make-Local-Remote-Repos() -- `$root is mandatory"))
 {
-    $sandbox = "$root\test\sandbox"
+    $sandbox = "$root\sandbox"
     Make-Directory $sandbox
     Empty-Directory $sandbox
 

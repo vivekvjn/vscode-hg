@@ -11,6 +11,7 @@ commitlint.config.js
 eslint.config.mjs
 out/test/**
 src/**
+scripts/**
 .versionrc.json
 tsconfig.json
 **/*.map

@@ -3,7 +3,7 @@ out*/**
 *.vsix
 *.xcf
 images/production
-test/sandbox
+scripts/manual-tests/sandbox/
 
 .vscode-test/
 coverage/

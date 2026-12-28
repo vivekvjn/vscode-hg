@@ -1,8 +1,8 @@
 Push-Location
 
-. .\test\include\util.ps1
+. "$PSScriptRoot\..\include\util.ps1"
 
-$local, $remote = Make-Local-Remote-Repos $PWD
+$local, $remote = Make-Local-Remote-Repos "$PSScriptRoot\.."
 
 # configure vscode settings
 Write-VSCode-Settings $local  @{
@@ -18,6 +18,8 @@ hg add abcd.txt
 hg branch "oak" | out-null
 hg ci -m "Initial commit"
 hg push -b oak -f | out-null
+Set-Content abcd.txt "Greetings world"
+hg ci -m "Local commit #1"
 
 # in remote: update to branch, change file, commit
 Set-Location $remote
@@ -28,7 +30,8 @@ Set-Content abcd.txt "Farewell world"
 hg ci -m "Remote commit #2"
 
 Write-Host
-Write-Host "Expect 1 incoming changesets for $local on branch 'okay'" -ForegroundColor Green
-Write-Host "After pull abcd.txt should contain 'Farewell world'" -ForegroundColor Green
+Write-Host "In $($local):" 
+Write-Host "Expect 2 incoming/1 outgoing changesets for branch 'oak'" -ForegroundColor Green
+Write-Host "Pull + autoUpdate should succeed, but merge required between branches" -ForegroundColor Green
 
 Pop-Location

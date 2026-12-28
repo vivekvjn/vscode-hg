@@ -1,8 +1,8 @@
 Push-Location
 
-. .\test\include\util.ps1
+. "$PSScriptRoot\..\include\util.ps1"
 
-$local, $remote = Make-Local-Remote-Repos $PWD
+$local, $remote = Make-Local-Remote-Repos "$PSScriptRoot\.."
 
 # configure vscode settings
 Write-VSCode-Settings $local  @{
