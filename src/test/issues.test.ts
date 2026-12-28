@@ -62,7 +62,7 @@ suite('Reported issues', () => {
   teardown(() => {
     disposables.forEach((d) => d.dispose());
     tempDirs.forEach((d) =>
-      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 10 }),
     );
   });
 
@@ -146,11 +146,8 @@ suite('Reported issues', () => {
       };
       const annotation = { hash: '1', user: 'me', description: 'text' };
       const repository = {
-        show: async () => {
-          annotateCalls++;
-          return 'a\nb\nc\nd';
-        },
         annotate: async () => {
+          annotateCalls++;
           whileAnnotating();
           return [annotation, annotation, annotation, annotation];
         },
@@ -177,6 +174,40 @@ suite('Reported issues', () => {
       moveTo(1);
       await settle();
       assert.deepStrictEqual(drawn, [2]);
+    });
+
+    test('asks hg again only when the file has been saved', async () => {
+      moveTo(0);
+      await settle();
+      moveTo(1);
+      await settle();
+      assert.strictEqual(annotateCalls, 1);
+
+      fs.utimesSync(editor.document.uri.fsPath, 1, 1);
+      moveTo(2);
+      await settle();
+      assert.strictEqual(annotateCalls, 2);
+      assert.deepStrictEqual(drawn, [0, 1, 2]);
+    });
+
+    test('allows for unsaved changes', async () => {
+      const { document } = editor;
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(document.uri, new vscode.Position(1, 0), 'new\n');
+      await vscode.workspace.applyEdit(edit);
+      try {
+        assert.deepStrictEqual(
+          (await provider.diffUnsavedContents(document)).map((c) => [
+            c.modifiedStartLineNumber,
+            c.modifiedEndLineNumber,
+          ]),
+          [[2, 2]],
+        );
+      } finally {
+        await vscode.window.showTextDocument(document);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      }
+      assert.deepStrictEqual(await provider.diffUnsavedContents(document), []);
     });
   });
 });

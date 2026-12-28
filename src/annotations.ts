@@ -1,5 +1,6 @@
 import { DiffComputer, IDiffComputerOpts, ILineChange } from 'vscode-diff';
 
+import * as fs from 'fs';
 import { debounce } from './decorators';
 
 import { applyLineChangesToAnnotations } from './diff';
@@ -52,17 +53,32 @@ const gutterDecoration: TextEditorDecorationType =
     rangeBehavior: DecorationRangeBehavior.ClosedOpen,
   } as DecorationRenderOptions);
 const fileCache = new (class LineAnnotationCache {
-  private fileAnnotationCache = new Map<Uri, ILineAnnotation[]>();
+  private fileAnnotationCache = new Map<
+    Uri,
+    { savedAt: number; annotations: Promise<ILineAnnotation[]> }
+  >();
 
   async getFileAnnotations(
     repo: Repository,
     uri: Uri,
   ): Promise<ILineAnnotation[]> {
-    // Cache file annotations
-    if (!this.fileAnnotationCache.has(uri)) {
-      this.fileAnnotationCache.set(uri, await repo.annotate(uri, 'wdir()'));
+    // These are for the file on disk, so are out of date once that changes
+    const { mtimeMs: savedAt } = await fs.promises.stat(uri.fsPath);
+    const cached = this.fileAnnotationCache.get(uri);
+    if (cached && cached.savedAt === savedAt) {
+      return cached.annotations;
     }
-    return this.fileAnnotationCache.get(uri)!;
+
+    const entry = { savedAt, annotations: repo.annotate(uri, 'wdir()') };
+    this.fileAnnotationCache.set(uri, entry);
+    try {
+      return await entry.annotations;
+    } catch (e) {
+      if (this.fileAnnotationCache.get(uri) === entry) {
+        this.fileAnnotationCache.delete(uri);
+      }
+      throw e;
+    }
   }
 
   clearFileCache(file?: Uri | TextDocument): void {
@@ -101,14 +117,15 @@ abstract class BaseAnnotationProvider extends Disposable {
 
   abstract applyConfiguration(): void;
 
-  async diffHeadAndEditorContents(
-    document: TextDocument,
-    repo: Repository,
-  ): Promise<ILineChange[]> {
+  /** The changes in the editor that haven't been saved. */
+  async diffUnsavedContents(document: TextDocument): Promise<ILineChange[]> {
+    if (!document.isDirty) {
+      return [];
+    }
+
     const editorLines = document.getText().split('\n');
-    const headContents = (await repo.show('wdir()', document.uri.fsPath)).split(
-      '\n',
-    );
+    const saved = await fs.promises.readFile(document.uri.fsPath, 'utf8');
+    const savedLines = saved.split('\n');
     const options: IDiffComputerOpts = {
       shouldPostProcessCharChanges: false,
       shouldIgnoreTrimWhitespace: true,
@@ -116,7 +133,7 @@ abstract class BaseAnnotationProvider extends Disposable {
       shouldComputeCharChanges: false,
       maxComputationTime: 0, // time in milliseconds, 0 => no computation limit.
     };
-    const diffComputer = new DiffComputer(headContents, editorLines, options);
+    const diffComputer = new DiffComputer(savedLines, editorLines, options);
     const lineChanges: ILineChange[] = diffComputer.computeDiff().changes;
     return lineChanges;
   }
@@ -157,9 +174,8 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
     if (!repo) {
       return;
     }
-    const uncommittedChangeDiffs = await this.diffHeadAndEditorContents(
+    const uncommittedChangeDiffs = await this.diffUnsavedContents(
       event.textEditor.document,
-      repo,
     );
     const workingCopyAnnotations = await fileCache.getFileAnnotations(
       repo,
@@ -261,9 +277,8 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
     if (!repo) {
       return;
     }
-    const uncommittedChangeDiffs = await this.diffHeadAndEditorContents(
+    const uncommittedChangeDiffs = await this.diffUnsavedContents(
       this._editor.document,
-      repo,
     );
     const workingCopyAnnotations = await fileCache.getFileAnnotations(
       repo,

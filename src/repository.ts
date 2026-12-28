@@ -1365,33 +1365,6 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return await this.repository.getShelves();
   }
 
-  async show(ref: string, filePath: string): Promise<string> {
-    // TODO@Joao: should we make this a general concept?
-    await this.whenIdleAndFocused();
-
-    return await this.run(Operation.Show, async () => {
-      const relativePath = path
-        .relative(this.repository.root, filePath)
-        .replace(/\\/g, '/');
-      try {
-        return await this.repository.cat(relativePath, ref);
-      } catch (e) {
-        if (e && e instanceof HgError && e.hgErrorCode === 'NoSuchFile') {
-          return '';
-        }
-
-        if (e.exitCode !== 0) {
-          throw new HgError({
-            message: localize('cantshow', 'Could not show object'),
-            exitCode: e.exitCode,
-          });
-        }
-
-        throw e;
-      }
-    });
-  }
-
   async move(
     files: readonly { oldUri: Uri; newUri: Uri }[],
     options: MoveOptions,
