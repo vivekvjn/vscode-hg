@@ -12,6 +12,8 @@ eslint.config.mjs
 out/test/**
 src/**
 scripts/**
+images/**
+CONTRIBUTING.md
 .versionrc.json
 tsconfig.json
 **/*.map

@@ -90,7 +90,6 @@ _Versions 1.4.0 to 1.9.1 are releases of the original extension, [mrcrowl/vscode
 - Fix: paths contain accented characters are now properly supported [#60](https://github.com/mrcrowl/vscode-hg/issues/60)
 - Fix: hg clone command is available when no repo is open [#90](https://github.com/mrcrowl/vscode-hg/issues/90)
 - Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
-- Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
 - Polish: standard VS Code icons are now used instead of custom icons [#101](https://github.com/mrcrowl/vscode-hg/issues/101), [#102](https://github.com/mrcrowl/vscode-hg/issues/102)
 
 ### Credits: [@incidentist](https://github.com/incidentist) and [@hdpoliveira](https://github.com/hdpoliveira)
@@ -101,7 +100,7 @@ _Versions 1.4.0 to 1.9.1 are releases of the original extension, [mrcrowl/vscode
 
 - Fix for issue showing file history [#50](https://github.com/mrcrowl/vscode-hg/issues/50)
 - Fix trouble resolving merges [#32](https://github.com/mrcrowl/vscode-hg/issues/32)
-- Gutter indicators are now cleared after a commit (or another repository change) [#54](https://github.com/mrcrowl/vscode-hg/issues/32)
+- Gutter indicators are now cleared after a commit (or another repository change) [#54](https://github.com/mrcrowl/vscode-hg/issues/54)
 
 ## [1.5.0]
 
@@ -142,7 +141,7 @@ _Versions 1.4.0 to 1.9.1 are releases of the original extension, [mrcrowl/vscode
 
 ### What's New
 
-- Support for multiple source control providers. Hg should now play nicely alongside Git and other source control providers [#29]((https://github.com/mrcrowl/vscode-hg/issues/29), [#26](https://github.com/mrcrowl/vscode-hg/issues/26), [#24](https://github.com/mrcrowl/vscode-hg/issues/24)
+- Support for multiple source control providers. Hg should now play nicely alongside Git and other source control providers [#29](https://github.com/mrcrowl/vscode-hg/issues/29), [#26](https://github.com/mrcrowl/vscode-hg/issues/26), [#24](https://github.com/mrcrowl/vscode-hg/issues/24)
 - Support for multiple folder workspaces (insiders) [#29](https://github.com/mrcrowl/vscode-hg/issues/29)
 
 ### Bug fix
@@ -160,7 +159,7 @@ _Versions 1.4.0 to 1.9.1 are releases of the original extension, [mrcrowl/vscode
 ### Bug fixes
 
 - Changeset descriptions were being truncated at the first colon in "Hg: Log" and "Hg: View File History..." commands [#20](https://github.com/mrcrowl/vscode-hg/issues/20)
-- Fixed conflict with blackbox logging extension [thanks @ajansveld][#14](https://github.com/mrcrowl/vscode-hg/issues/14)
+- Fixed conflict with blackbox logging extension (thanks [@ajansveld](https://github.com/ajansveld)) [#14](https://github.com/mrcrowl/vscode-hg/issues/14)
 
 ## [1.1.3]
 

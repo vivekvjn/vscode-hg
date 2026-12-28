@@ -1,195 +1,118 @@
-# Overview
+<div align="center">
+
+<img src="icon.png" alt="" width="96" />
+
+# Mercurial for VS Code
+
+**Use Mercurial in VS Code the way you would use Git.**<br />
+Commit, compare, branch and merge without leaving the editor.
 
 [![CI](https://github.com/vivekvjn/vscode-hg/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vivekvjn/vscode-hg/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vivekvjn/vscode-hg/badges/coverage.json)](https://github.com/vivekvjn/vscode-hg/actions/workflows/ci.yml)
 
-### Integrated Mercurial source control
+[Install](https://marketplace.visualstudio.com/items?itemName=vivekvijayan.hg) · [Getting started](#getting-started) · [Features](#features) · [Settings](#settings) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-# Prerequisites
+</div>
 
-> **Note**: This extension leverages your machine's Mercurial (hg) installation,
-> so you need to [install Mercurial](https://www.mercurial-scm.org) first.
+![Changed files in the Source Control view, next to a side-by-side comparison of one of them](images/changes.png)
 
-> **Note 2**: This is a fork of [mrcrowl/vscode-hg](https://github.com/mrcrowl/vscode-hg), which seems to be slightly inactive atm. It includes everything up to version 1.9.1 of the original.
+## Getting started
 
----
+1. **Install [Mercurial](https://www.mercurial-scm.org).** The extension runs your own `hg`, so your configuration and extensions keep working.
+2. **Install [this extension](https://marketplace.visualstudio.com/items?itemName=vivekvijayan.hg)** from the Marketplace, or run `code --install-extension vivekvijayan.hg`. If you have the original one (`mrcrowl.hg`), disable it, as both use the same commands.
+3. **Open a folder with a repository.** Your changes appear in the Source Control view.
 
-![Hg](images/hg.png)
+Starting from scratch? Run **Hg: Initialize Repository (Hg)**. If `hg` isn't found, set `hg.path` to where it is.
 
-# Features
+## Features
 
-- Add files and commit from the source control side-bar (i.e. where git normally appears).
+### Review everything in one place
 
-- All the basics: commit, add, forget, update, push and pull.
+View all your changes, or a whole commit from the log, in one editor. Changed your mind about part of it? Revert a whole change, or only the lines you select.
 
-- See changes inline within text editor.
+![All changed files in one editor](images/all-changes.png)
 
-- Interactive log for basic file history and diff.
+### See what changed, and who changed it
 
-- Branch, merge heads, merge with branch, resolve + unresolve files.
+Files show their status in the explorer and on their tabs, and changed lines are marked in the margin. Turn on `hg.lineAnnotationEnabled` to see who last changed the current line, or run **Hg: Toggle annotations for this file** to see it for every line.
 
-- Quickly switch branches, push and pull via status bar.
+![File statuses in the explorer, and the author of the current line](images/explorer.png)
 
-- Supports named-branches or bookmark workflows.
+### Switch branches from the status bar
 
-- Automatic incoming/outgoing counters.
+Click the branch name to choose another branch or a tag. If you prefer bookmarks, turn on `hg.useBookmarks`.
 
-- Undo/rollback.
+![Choosing a branch from the status bar](images/change-branch.gif)
 
-- Shelve/Unshelve support.
+### And the rest of your workflow
 
-- Purge support.
+|                       |                                                                               |
+| --------------------- | ----------------------------------------------------------------------------- |
+| **Commit**            | Stage files, commit, amend, and undo the last commit                          |
+| **Sync**              | Push and pull, with counts of incoming and outgoing commits in the status bar |
+| **Combine work**      | Merge branches, bookmarks and heads, resolve conflicts, and rebase            |
+| **Set work aside**    | Shelve and unshelve changes, and purge untracked files                        |
+| **Look back**         | Browse the log of a file, a branch or the whole repository                    |
+| **Many repositories** | Work with several at once, including nested ones and subrepositories          |
 
-- Rebase support.
+Find every command in the Command Palette by typing `Hg`.
 
-- Show annotation for current line or for whole file.
+## Settings
 
-- Show the status of files in the explorer and on editor tabs.
+The defaults suit most people. To change them, search for `hg.` in the VS Code settings.
 
-- View all changes, or a whole commit, in one editor.
+| Setting                     | Default    | What it does                                                                                                                                  |
+| --------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hg.enabled`                | `true`     | Turns the extension on or off.                                                                                                                |
+| `hg.path`                   | `null`     | Where `hg` is, if it isn't found automatically.                                                                                               |
+| `hg.commandMode`            | `"server"` | How `hg` is run: `server` or `cli`. More below.                                                                                               |
+| `hg.useBookmarks`           | `false`    | Uses [bookmarks](https://www.mercurial-scm.org/wiki/Bookmarks) instead of [named branches](https://www.mercurial-scm.org/wiki/NamedBranches). |
+| `hg.pushPullScope`          | `"all"`    | What to push and pull: `all`, `current` or `default`. More below.                                                                             |
+| `hg.allowPushNewBranches`   | `true`     | Pushes new branches without asking first.                                                                                                     |
+| `hg.autoUpdate`             | `true`     | Updates to the latest commit after pulling, like `hg pull --update`.                                                                          |
+| `hg.autoInOut`              | `true`     | Counts incoming and outgoing commits.                                                                                                         |
+| `hg.autoInOutInterval`      | `180`      | Seconds between those counts.                                                                                                                 |
+| `hg.autoRefresh`            | `true`     | Refreshes when files change. When off, use **Hg: Refresh**.                                                                                   |
+| `hg.countBadge`             | `"all"`    | Files counted on the Source Control icon: `all`, `tracked` (leaves out untracked files) or `off`.                                             |
+| `hg.decorations.enabled`    | `true`     | Shows the status of files in the explorer and on editor tabs.                                                                                 |
+| `hg.lineAnnotationEnabled`  | `false`    | Shows who last changed the current line, at the end of it.                                                                                    |
+| `hg.detectSubrepos`         | `true`     | Also opens the subrepositories listed in `.hgsub`.                                                                                            |
+| `hg.ignoreMissingHgWarning` | `false`    | Hides the warning shown when `hg` can't be found.                                                                                             |
 
-- Revert selected lines.
+`hg.pushPullBranch` still works but is deprecated. Use `hg.pushPullScope`.
 
-## Initialize a new repo
+<details>
+<summary><b>How <code>hg</code> is run</b></summary>
 
-![Init a repo](images/init.gif)
+Starting `hg` takes longer than most commands do. With `server`, one `hg` process per open repository stays running as a [command server](https://www.mercurial-scm.org/wiki/CommandServer), which is many times faster. With `cli`, each command starts a new process. Commands that can take long, such as commit, push and pull, always do.
 
-- Just click the Mercurial icon from the source control title area:
+On Windows, a folder can't be moved or deleted while a server is running in it. Close the folder in VS Code first, or use `cli`.
 
-## Update to a branch/tag/bookmark
+</details>
 
-![Change branches](images/change-branch.gif)
+<details>
+<summary><b>What is pushed and pulled</b></summary>
 
-- The current branch name is shown in the bottom-left corner.
-- Click it to see a list of branches and tags that you can update to.
-- When `hg.useBookmarks` is enabled, this changes to bookmarks.
+| `hg.pushPullScope` | With named branches       | With bookmarks                |
+| ------------------ | ------------------------- | ----------------------------- |
+| `all`              | All branches              | All bookmarks                 |
+| `current`          | Only the current branch   | Only the active bookmark      |
+| `default`          | Only the `default` branch | Only bookmarks on that branch |
 
-# Settings
+The counts in the status bar follow this setting too.
 
-`hg.enabled { boolean }`
+</details>
 
-- Enables Hg as a source control manager in VS Code.
+## Help
 
-`hg.useBookmarks { boolean }`
+Found a bug or missing something? [Open an issue](https://github.com/vivekvjn/vscode-hg/issues). For a bug, include your versions of VS Code and Mercurial, and what **Hg: Show hg output** shows.
 
-- Choose between [bookmarks](https://www.mercurial-scm.org/wiki/Bookmarks) vs. [named-branches](https://www.mercurial-scm.org/wiki/NamedBranches):
-  `"false"` — named-branches mode (default)
-  `"true"` — bookmarks mode
+Want to help build it? Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-`hg.pushPullScope { all | current | default }`
+## Credits
 
-- Specifies what to include in Push/Pull operations.
-- Depends on the choice of `hg.useBookmarks`.
-- For named-branches mode: &nbsp; (i.e. `hg.useBookmarks` = false)
-  `"all"` &mdash; all branches / unrestricted (this is the default)
-  `"current"` &mdash; only includes changesets for the current branch
-  `"default"` &mdash; only includes changesets for the _default_ branch
-- For bookmarks mode: &nbsp; (i.e. `hg.useBookmarks` = true)
-  `"all"` &mdash; all bookmarks / unrestricted (this is the default)
-  `"current"` &mdash; only includes changesets for the active bookmark
-  `"default"` &mdash; only includes changesets for bookmarks on the _default_ branch
+This is a maintained fork of [mrcrowl/vscode-hg](https://github.com/mrcrowl/vscode-hg), and includes everything up to its version 1.9.1. The original is by [mrcrowl](https://github.com/mrcrowl), [incidentist](https://github.com/incidentist) and [hdpoliveira](https://github.com/hdpoliveira), and builds on VS Code's Git extension.
 
-`hg.pushPullBranch` _**DEPRECATED**_ `{ all | current | default }`
+Thanks also to [ajansveld](https://github.com/ajansveld), [hoffmael](https://github.com/hoffmael), [nioh-wiki](https://github.com/nioh-wiki), [joaomoreno](https://github.com/joaomoreno), [nsgundy](https://github.com/nsgundy), [KristjanTammekivi](https://github.com/KristjanTammekivi), [Marcelotsvaz](https://github.com/Marcelotsvaz) and [gd4Ark](https://github.com/gd4Ark).
 
-- Use `hg.pushPullScope` instead.
-- Specifies which branch(es) should be included in Push/Pull operations.
-- Included only for backwards compatibility.
-
-`hg.autoUpdate { boolean }`
-
-- Enables automatic update of working directory to branch/bookmark head after pulling (equivalent to `hg pull --update`)
-  `"true"` &mdash; enabled
-  `"false"` &mdash; disabled, manual update/merge required
-
-`hg.autoInOut { boolean }`
-
-- Enables automatic counting of incoming/outgoing changes.
-- When enabled, these show in the status bar.
-- Updated every 3 minutes, or whenever a commit/push/pull is done.
-- Note: when `hg.pushPullBranch` is set to `"current"` or `"default"` then only the respective branch will be included in the counts.
-
-`hg.autoRefresh { boolean }`
-
-- Enables automatic refreshing of Source Control tab and badge counter when files within the project change:
-  `"true"` &mdash; enabled
-  `"false"` &mdash; disabled, manual refresh still available.
-
-`hg.countBadge { tracked | all | off }`
-
-- Controls the badge counter for Source Control in the activity bar:
-  `"tracked"` &mdash; only count changes to tracked files (default).
-  `"all"` &mdash; include untracked files in count.
-  `"off"` &mdash; no badge counter.
-
-`hg.allowPushNewBranches { boolean }`
-
-- Overrides the warning that normally occurs when a new branch is pushed:
-  `"true"` &mdash; new branches are pushed without warning (default).
-  `"false"` &mdash; shows a prompt when new branches are being pushed (e.g `hg push --new-branch`)
-
-`hg.path { string | null }`
-
-- Specifies an explicit `hg` file path to use.
-- This should only be used if `hg` cannot be found automatically.
-- The default behaviour is to search for `hg` in commonly-known install locations and on the PATH.
-
-`hg.commandMode { server | cli }`
-
-- Controls how `hg` is run.
-- Starting `hg` takes much longer than most commands do, so a [command server](https://www.mercurial-scm.org/wiki/CommandServer) makes them many times faster.
-  `"server"` &mdash; keep an `hg` process running for each open repository (default).
-  `"cli"` &mdash; start a new `hg` process for each command.
-- Commands that can take long, such as push, pull and commit, always have their own process.
-- On Windows, a folder can't be moved or deleted while a server is running in it, so close it in VS Code first.
-
-`hg.lineAnnotationEnabled { boolean }`
-
-- Enables `hg annotate` decorations at end of the currently selected lines.
-
-`hg.decorations.enabled { boolean }`
-
-- Shows the status of files in the explorer and on editor tabs (on by default).
-
-`hg.detectSubrepos { boolean }`
-
-- Opens the subrepositories listed in `.hgsub` along with their parent (on by default).
-
-`hg.ignoreMissingHgWarning { boolean }`
-
-- Hides the warning that is shown when `hg` can't be found.
-
-# Feedback & Contributing
-
-- Please report any bugs, suggestions or documentation requests via the [Github issues](https://github.com/vivekvjn/vscode-hg/issues) (_yes_, I see the irony).
-- Feel free to submit [pull requests](https://github.com/vivekvjn/vscode-hg/pulls).
-
-## Development
-
-Open the repo in VS Code and run **Dev Containers: Reopen in Container**. The container has Node, Mercurial and everything the tests need. Press <kbd>F5</kbd> to launch the extension.
-
-```sh
-pnpm run lint
-pnpm run test:headless # downloads VS Code and runs the integration tests
-pnpm run package       # builds a .vsix
-```
-
-## Release
-
-All work happens on `main`. This bumps the version number, updates the changelog, commits and tags:
-
-```sh
-pnpm run release
-git push --follow-tags
-```
-
-# Acknowledgements
-
-## Original extension
-
-- [mrcrowl](https://github.com/mrcrowl)
-- [incidentist](https://github.com/incidentist)
-- [hdpolivieira](https://github.com/hdpoliveira)
-
-## Other Contributions
-
-[ajansveld](https://github.com/ajansveld), [hoffmael](https://github.com/hoffmael), [nioh-wiki](https://github.com/nioh-wiki), [joaomoreno](https://github.com/joaomoreno), [nsgundy](https://github.com/nsgundy), [KristjanTammekivi](https://github.com/KristjanTammekivi), [Marcelotsvaz](https://github.com/Marcelotsvaz), [gd4Ark](https://github.com/gd4Ark)
+Licensed under the [MIT License](LICENSE.txt).

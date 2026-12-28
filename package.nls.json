@@ -70,7 +70,7 @@
     "config.commandMode.server": "Keeps an hg process running for each open repository (hg serve --cmdserver)",
     "config.enableLongCommitWarning": "Whether long commit messages should be warned about",
     "config.countBadge": "Controls the badge counter for Hg",
-    "config.countBadge.tracked": "Only count changes to tracked files (default)",
+    "config.countBadge.tracked": "Only count changes to tracked files",
     "config.countBadge.all": "Include untracked files in count",
     "config.countBadge.off": "No badge counter",
     "config.allowPushNewBranches": "Whether new branches are pushed without warning",
