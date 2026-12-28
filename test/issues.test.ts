@@ -139,9 +139,7 @@ suite('Reported issues', () => {
       editor = {
         document: await vscode.workspace.openTextDocument(file),
         setDecorations: (_type: any, decorations: any[]) =>
-          drawn.push(
-            decorations.findIndex((d) => d.renderOptions.after.contentText),
-          ),
+          drawn.push(...decorations.map((d) => d.range.start.line)),
       };
       const annotation = { hash: '1', user: 'me', description: 'text' };
       const repository = {

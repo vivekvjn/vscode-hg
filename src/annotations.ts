@@ -208,28 +208,26 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
     selections: number[],
     document: TextDocument,
   ): DecorationOptions[] {
-    const annotationColor = new ThemeColor(
-      'editorOverviewRuler.modifiedForeground',
-    );
-    const decorations = annotations.map((annotation, l) => {
-      let text = '';
-      if (selections.includes(l)) {
-        text = this.formatAnnotation(annotation);
-      }
-      return {
+    const color = new ThemeColor('editorOverviewRuler.modifiedForeground');
+    return [...new Set(selections)]
+      .filter((line) => annotations[line])
+      .map((line) => ({
         range: document.validateRange(
-          new Range(l, Number.MAX_SAFE_INTEGER, l, Number.MAX_SAFE_INTEGER),
+          new Range(
+            line,
+            Number.MAX_SAFE_INTEGER,
+            line,
+            Number.MAX_SAFE_INTEGER,
+          ),
         ),
         renderOptions: {
           after: {
-            color: annotationColor,
-            contentText: text,
+            color,
+            contentText: this.formatAnnotation(annotations[line]),
             fontWeight: 'normal',
           },
         },
-      };
-    });
-    return decorations;
+      }));
   }
 
   formatAnnotation(annotation: ILineAnnotation): string {
@@ -291,7 +289,6 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
 
     const decorations = this.generateDecorations(
       annotations,
-      [],
       this._editor.document,
     );
 
@@ -320,7 +317,6 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
 
   generateDecorations(
     annotations: ILineAnnotation[],
-    selections: number[],
     document: TextDocument,
   ): DecorationOptions[] {
     const annotationColor = new ThemeColor('input.foreground');
