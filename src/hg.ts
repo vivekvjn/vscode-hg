@@ -4,6 +4,7 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as cp from 'child_process';
@@ -430,6 +431,19 @@ export const HgErrorCodes = {
 
 interface ServerEntry {
   server?: HgCommandServer; // undefined while it is starting
+  ignoreFileState?: string; // when it started
+}
+
+/** Changes whenever the .hgignore file of the repository does. */
+async function getIgnoreFileState(root: string): Promise<string> {
+  try {
+    const { mtimeMs, size, ino } = await fs.promises.stat(
+      path.join(root, '.hgignore'),
+    );
+    return [mtimeMs, size, ino].join();
+  } catch {
+    return ''; // there is none
+  }
 }
 
 const MIN_SERVER_UPTIME_MILLIS = 10 * 1000;
@@ -518,6 +532,7 @@ export class Hg {
     this.servers.set(root, entry);
 
     try {
+      entry.ignoreFileState = await getIgnoreFileState(root);
       const startTime = Date.now();
       const server = await HgCommandServer.start(
         this.hgPath,
@@ -554,6 +569,23 @@ export class Hg {
     if (entry && entry.server) {
       entry.server.stop();
       this.log('cmdserve stopped\n');
+    }
+  }
+
+  /**
+   * Replaces the server if .hgignore has changed, as servers of newer hg
+   * versions (seen in 7.2) keep using the old one. Files that are now ignored
+   * would stay listed as untracked, and be purged with those.
+   */
+  private async checkIgnoreFile(root: string): Promise<void> {
+    const entry = this.servers.get(root);
+    if (!entry || !entry.server) {
+      return;
+    }
+    const state = await getIgnoreFileState(root);
+    if (state !== entry.ignoreFileState && this.servers.get(root) === entry) {
+      this.stopServer(root);
+      this.startServer(root);
     }
   }
 
@@ -630,6 +662,8 @@ export class Hg {
     const canSend =
       (encodings.text === 'utf-8' && encodings.fileNames === 'utf-8') ||
       args.every(asciiOnly);
+
+    await this.checkIgnoreFile(options.cwd);
 
     let raw: IRawResult;
     // a server can only run commands in its own repository

@@ -130,6 +130,33 @@ suite('Performance', () => {
     }
   });
 
+  test('notices changes to .hgignore while using a server', async () => {
+    const root = initRepo();
+    const write = (name: string, contents = '') =>
+      fs.writeFileSync(path.join(root, name), contents);
+    write('file');
+    execFileSync('hg', ['commit', '-q', '-A', '-m', 'one'], { cwd: root });
+    ['one', 'two'].forEach((name) => write(name));
+
+    const repository = hg.open(root);
+    const server = () => (hg as any).servers.get(root)?.server;
+    const untracked = async () =>
+      (await repository.getStatus()).map(({ path }) => path);
+    await waitFor(() => !!server());
+    assert.deepStrictEqual(await untracked(), ['one', 'two']);
+
+    write('.hgignore', 'one\n');
+    assert.deepStrictEqual(await untracked(), ['.hgignore', 'two']);
+
+    await waitFor(() => !!server());
+    const current = server();
+    assert.deepStrictEqual(await untracked(), ['.hgignore', 'two']);
+    assert.strictEqual(server(), current); // kept while there is no change
+
+    write('.hgignore', 'one\ntwo\n');
+    assert.deepStrictEqual(await untracked(), ['.hgignore']);
+  });
+
   test('stages without running hg, unless files are missing', async () => {
     const root = initRepo();
     ['a', 'b'].forEach((f) => fs.writeFileSync(path.join(root, f), 'one'));
