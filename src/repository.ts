@@ -43,6 +43,7 @@ import {
   anyEvent,
   filterEvent,
   eventToPromise,
+  onDidFocusWindow,
   dispose,
   IDisposable,
   delay,
@@ -83,8 +84,6 @@ import {
 } from './interaction';
 import { toHgUri } from './uri';
 
-const timeout = (millis: number) => new Promise((c) => setTimeout(c, millis));
-
 const localize = nls.loadMessageBundle();
 const iconsRootPath = path.join(__dirname, '..', '..', 'resources', 'icons');
 
@@ -122,6 +121,22 @@ export enum MergeStatus {
   UNRESOLVED,
   RESOLVED,
 }
+
+function getIcons(theme: string): Map<Status | 'conflict', Uri> {
+  return new Map<Status | 'conflict', Uri>([
+    [Status.MODIFIED, getIconUri('status-modified', theme)],
+    [Status.ADDED, getIconUri('status-added', theme)],
+    [Status.DELETED, getIconUri('status-deleted', theme)],
+    [Status.UNTRACKED, getIconUri('status-untracked', theme)],
+    [Status.IGNORED, getIconUri('status-ignored', theme)],
+    [Status.MISSING, getIconUri('status-missing', theme)],
+    [Status.RENAMED, getIconUri('status-renamed', theme)],
+    [Status.CLEAN, getIconUri('status-clean', theme)],
+    ['conflict', getIconUri('status-conflict', theme)],
+  ]);
+}
+
+const ICONS = { light: getIcons('light'), dark: getIcons('dark') };
 
 export class Resource implements SourceControlResourceState {
   @memoize
@@ -182,78 +197,24 @@ export class Resource implements SourceControlResourceState {
     return this._mergeStatus;
   }
 
-  private static Icons = {
-    light: {
-      Modified: getIconUri('status-modified', 'light'),
-      Missing: getIconUri('status-missing', 'light'),
-      Added: getIconUri('status-added', 'light'),
-      Deleted: getIconUri('status-deleted', 'light'),
-      Renamed: getIconUri('status-renamed', 'light'),
-      Copied: getIconUri('status-copied', 'light'),
-      Untracked: getIconUri('status-untracked', 'light'),
-      Ignored: getIconUri('status-ignored', 'light'),
-      Conflict: getIconUri('status-conflict', 'light'),
-      Clean: getIconUri('status-clean', 'light'),
-    },
-    dark: {
-      Modified: getIconUri('status-modified', 'dark'),
-      Missing: getIconUri('status-missing', 'dark'),
-      Added: getIconUri('status-added', 'dark'),
-      Deleted: getIconUri('status-deleted', 'dark'),
-      Renamed: getIconUri('status-renamed', 'dark'),
-      Copied: getIconUri('status-copied', 'dark'),
-      Untracked: getIconUri('status-untracked', 'dark'),
-      Ignored: getIconUri('status-ignored', 'dark'),
-      Conflict: getIconUri('status-conflict', 'dark'),
-      Clean: getIconUri('status-clean', 'dark'),
-    },
-  };
-
-  private getIconPath(theme: string): Uri | undefined {
-    if (
+  /** Does the file have conflicting changes in it? */
+  get isConflict(): boolean {
+    return (
       this.mergeStatus === MergeStatus.UNRESOLVED &&
       this.status !== Status.MISSING &&
       this.status !== Status.DELETED
-    ) {
-      return Resource.Icons[theme].Conflict;
-    }
-
-    switch (this.status) {
-      case Status.MISSING:
-        return Resource.Icons[theme].Missing;
-      case Status.MODIFIED:
-        return Resource.Icons[theme].Modified;
-      case Status.ADDED:
-        return Resource.Icons[theme].Added;
-      case Status.DELETED:
-        return Resource.Icons[theme].Deleted;
-      case Status.RENAMED:
-        return Resource.Icons[theme].Renamed;
-      case Status.UNTRACKED:
-        return Resource.Icons[theme].Untracked;
-      case Status.IGNORED:
-        return Resource.Icons[theme].Ignored;
-      case Status.CLEAN:
-        return Resource.Icons[theme].Clean;
-      default:
-        return void 0;
-    }
+    );
   }
 
-  private get strikeThrough(): boolean {
-    switch (this.status) {
-      case Status.DELETED:
-        return true;
-      default:
-        return false;
-    }
+  private getIconPath(theme: 'light' | 'dark'): Uri | undefined {
+    return ICONS[theme].get(this.isConflict ? 'conflict' : this.status);
   }
 
   get decorations(): SourceControlResourceDecorations {
     const light = { iconPath: this.getIconPath('light') };
     const dark = { iconPath: this.getIconPath('dark') };
 
-    return { strikeThrough: this.strikeThrough, light, dark };
+    return { strikeThrough: this.status === Status.DELETED, light, dark };
   }
 
   constructor(
@@ -518,14 +479,17 @@ export class Repository implements IDisposable, QuickDiffProvider {
     return path.basename(this.repository.root);
   }
 
-  get isClean(): boolean {
-    const groups = [
+  private get trackedGroups(): ResourceGroup[] {
+    return [
       this.workingDirectoryGroup,
+      this.stagingGroup,
       this.mergeGroup,
       this.conflictGroup,
-      this.stagingGroup,
     ];
-    return groups.every((g) => g.resources.length === 0);
+  }
+
+  get isClean(): boolean {
+    return this.trackedGroups.every((g) => g.resources.length === 0);
   }
 
   toUri(rawPath: string): Uri {
@@ -667,7 +631,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
   private async updateWhenIdleAndWait(): Promise<void> {
     await this.whenIdleAndFocused();
     await this.status();
-    await timeout(5000);
+    await delay(5000);
   }
 
   async whenIdleAndFocused(): Promise<void> {
@@ -678,10 +642,6 @@ export class Repository implements IDisposable, QuickDiffProvider {
       }
 
       if (!window.state.focused) {
-        const onDidFocusWindow = filterEvent(
-          window.onDidChangeWindowState,
-          (e) => e.focused,
-        );
         await eventToPromise(onDidFocusWindow);
         continue;
       }
@@ -700,43 +660,25 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   @sequentialize
   async add(...uris: Uri[]): Promise<void> {
-    let resources: Resource[];
-    if (uris.length === 0) {
-      resources = this._groups.untracked.resources;
-    } else {
-      resources = this.mapResources(uris);
-    }
-    const relativePaths: string[] = resources.map((r) =>
-      this.mapResourceToRepoRelativePath(r),
-    );
+    const resources = uris.length
+      ? this.mapResources(uris)
+      : this._groups.untracked.resources;
+    const relativePaths = this.toRelativePaths(resources);
     await this.run(Operation.Add, () => this.repository.add(relativePaths));
   }
 
   @sequentialize
   async forget(...uris: Uri[]): Promise<void> {
-    const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map((r) =>
-      this.mapResourceToRepoRelativePath(r),
-    );
+    const relativePaths = this.toRelativePaths(this.mapResources(uris));
     await this.run(Operation.Forget, () =>
       this.repository.forget(relativePaths),
     );
   }
 
-  mapResources(resourceUris: Uri[]): Resource[] {
-    const resources: Resource[] = [];
-    const { conflict, merge, working, untracked, staging } = this._groups;
-    const groups = [working, staging, merge, untracked, conflict];
-    for (const uri of resourceUris) {
-      for (const group of groups) {
-        const resource = group.getResource(uri);
-        if (resource) {
-          resources.push(resource);
-          break;
-        }
-      }
-    }
-    return resources;
+  mapResources(uris: Uri[]): Resource[] {
+    return uris
+      .map((uri) => this.findResourceByUri(uri))
+      .filter((r): r is Resource => !!r);
   }
 
   @sequentialize
@@ -754,9 +696,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
       );
 
       if (missingAndAddedResources.length) {
-        const relativePaths: string[] = missingAndAddedResources.map((r) =>
-          this.mapResourceToRepoRelativePath(r),
-        );
+        const relativePaths = this.toRelativePaths(missingAndAddedResources);
         await this.run(Operation.AddRemove, () =>
           this.repository.addRemove(relativePaths),
         );
@@ -770,12 +710,13 @@ export class Repository implements IDisposable, QuickDiffProvider {
     });
   }
 
+  private toRelativePaths(resources: Resource[]): string[] {
+    return resources.map((r) => this.mapResourceToRepoRelativePath(r));
+  }
+
   // resource --> repo-relative path
-  public mapResourceToRepoRelativePath(resource: Resource): string {
-    const relativePath = this.mapFileUriToRepoRelativePath(
-      resource.resourceUri,
-    );
-    return relativePath;
+  private mapResourceToRepoRelativePath(resource: Resource): string {
+    return this.mapFileUriToRepoRelativePath(resource.resourceUri);
   }
 
   // file uri --> repo-relative path
@@ -815,10 +756,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   @sequentialize
   async resolve(uris: Uri[], opts: { mark?: boolean } = {}): Promise<void> {
-    const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map((r) =>
-      this.mapResourceToRepoRelativePath(r),
-    );
+    const relativePaths = this.toRelativePaths(this.mapResources(uris));
     await this.run(Operation.Resolve, () =>
       this.repository.resolve(relativePaths, opts),
     );
@@ -826,10 +764,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   @sequentialize
   async unresolve(uris: Uri[]): Promise<void> {
-    const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map((r) =>
-      this.mapResourceToRepoRelativePath(r),
-    );
+    const relativePaths = this.toRelativePaths(this.mapResources(uris));
     await this.run(Operation.Unresolve, () =>
       this.repository.unresolve(relativePaths),
     );
@@ -862,9 +797,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
             ? this.stagingGroup.resources
             : this.workingDirectoryGroup.resources;
 
-        fileList = selectedResources.map((r) =>
-          this.mapResourceToRepoRelativePath(r),
-        );
+        fileList = this.toRelativePaths(selectedResources);
       }
 
       await this.repository.commit(message, {
@@ -928,10 +861,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
   @sequentialize
   async purge(...uris: Uri[]): Promise<void> {
-    const resources = this.mapResources(uris);
-    const relativePaths: string[] = resources.map((r) =>
-      this.mapResourceToRepoRelativePath(r),
-    );
+    const relativePaths = this.toRelativePaths(this.mapResources(uris));
     await this.run(Operation.Clean, () =>
       this.repository.purge({ paths: relativePaths }),
     );
@@ -995,21 +925,23 @@ export class Repository implements IDisposable, QuickDiffProvider {
   }
 
   findTrackedResourceByUri(uri: Uri): Resource | undefined {
-    const groups = [
-      this.workingDirectoryGroup,
-      this.stagingGroup,
-      this.mergeGroup,
-      this.conflictGroup,
-    ];
+    return this.findResource(uri, this.trackedGroups);
+  }
+
+  findResourceByUri(uri: Uri): Resource | undefined {
+    return this.findResource(uri, [...this.trackedGroups, this.untrackedGroup]);
+  }
+
+  private findResource(
+    uri: Uri,
+    groups: ResourceGroup[],
+  ): Resource | undefined {
     for (const group of groups) {
-      for (const resource of group.resources) {
-        if (resource.resourceUri.toString() === uri.toString()) {
-          return resource;
-        }
+      const resource = group.getResource(uri);
+      if (resource) {
+        return resource;
       }
     }
-
-    return undefined;
   }
 
   async enumerateSyncBookmarkNames(): Promise<string[]> {
@@ -1661,29 +1593,17 @@ export class Repository implements IDisposable, QuickDiffProvider {
     const countBadge = workspace
       .getConfiguration('hg')
       .get<BadgeOptions>('countBadge');
-
-    switch (countBadge) {
-      case 'off':
-        return 0;
-
-      case 'tracked':
-        return (
-          this.mergeGroup.resources.length +
-          this.stagingGroup.resources.length +
-          this.workingDirectoryGroup.resources.length +
-          this.conflictGroup.resources.length
-        );
-
-      case 'all':
-      default:
-        return (
-          this.mergeGroup.resources.length +
-          this.stagingGroup.resources.length +
-          this.workingDirectoryGroup.resources.length +
-          this.conflictGroup.resources.length +
-          this.untrackedGroup.resources.length
-        );
+    if (countBadge === 'off') {
+      return 0;
     }
+
+    const tracked = this.trackedGroups.reduce(
+      (count, group) => count + group.resources.length,
+      0,
+    );
+    return countBadge === 'tracked'
+      ? tracked
+      : tracked + this.untrackedGroup.resources.length;
   }
 
   /** The Mercurial repositories in .hgsub that have been cloned. */

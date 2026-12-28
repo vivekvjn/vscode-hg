@@ -24,7 +24,10 @@ import {
   TextEditor,
 } from 'vscode';
 import {
+  Ref,
   RefType,
+  Path,
+  LogEntryOptions,
   ShelveOptions,
   Hg,
   Commit,
@@ -82,19 +85,37 @@ interface Command {
 
 interface CommandOptions {
   repository?: boolean;
-  diff?: boolean;
 }
 
 const Commands: Command[] = [];
 
 function command(commandId: string, options: CommandOptions = {}): Function {
-  return (target: any, key: string, descriptor: any) => {
+  return (_target: any, key: string, descriptor: any) => {
     if (!(typeof descriptor.value === 'function')) {
       throw new Error('not supported');
     }
 
     Commands.push({ commandId, key, method: descriptor.value, options });
   };
+}
+
+function fileNameOf(resource: Resource): string {
+  return path.basename(resource.resourceUri.fsPath);
+}
+
+/** The menu of a group passes the group, and that of files passes those. */
+function expandGroup(
+  args: (Resource | SourceControlResourceGroup)[],
+): Resource[] {
+  const [group] = args;
+  return args.length === 1 && isResourceGroup(group)
+    ? (group.resourceStates as Resource[])
+    : (args as Resource[]);
+}
+
+/** What to pass to hg for a revision that was picked. */
+function revisionOf(ref: Ref): string | undefined {
+  return ref.type === RefType.Commit ? ref.commit : ref.name;
 }
 
 export class CommandCenter {
@@ -110,13 +131,9 @@ export class CommandCenter {
     this.model = model;
 
     this.disposables = Commands.map(({ commandId, key, method, options }) => {
-      const command = this.createCommand(commandId, key, method, options);
+      const command = this.createCommand(key, method, options);
 
-      // if (options.diff) {
-      // 	return commands.registerDiffInformationCommand(commandId, command);
-      // } else {
       return commands.registerCommand(commandId, command);
-      // }
     });
     this.fileAnnotationsController = new FileAnnotationController(hg, model);
     this.disposables.push(this.fileAnnotationsController);
@@ -201,11 +218,7 @@ export class CommandCenter {
   }
 
   private getRightResource(resource: Resource): Uri | undefined {
-    if (
-      resource.mergeStatus === MergeStatus.UNRESOLVED &&
-      resource.status !== Status.MISSING &&
-      resource.status !== Status.DELETED
-    ) {
+    if (resource.isConflict) {
       return toHgUri(resource.resourceUri, 'p2()');
     }
 
@@ -227,12 +240,8 @@ export class CommandCenter {
   }
 
   private getTitle(resource: Resource): string {
-    const basename = path.basename(resource.resourceUri.fsPath);
-    if (
-      resource.mergeStatus === MergeStatus.UNRESOLVED &&
-      resource.status !== Status.MISSING &&
-      resource.status !== Status.DELETED
-    ) {
+    const basename = fileNameOf(resource);
+    if (resource.isConflict) {
       return `${basename} (local <-> other)`;
     }
 
@@ -338,16 +347,7 @@ export class CommandCenter {
   openFiles(
     ...resources: (Resource | SourceControlResourceGroup)[]
   ): Promise<void> {
-    if (resources.length === 1) {
-      // a resource group proxy object?
-      const [resourceGroup] = resources;
-      if (isResourceGroup(resourceGroup)) {
-        const resources = resourceGroup.resourceStates as Resource[];
-        return this.openFile(...resources);
-      }
-    }
-
-    return this.openFile(...(<Resource[]>resources));
+    return this.openFile(...expandGroup(resources));
   }
 
   @command('hg.openFile')
@@ -414,20 +414,10 @@ export class CommandCenter {
   }
 
   @command('hg.openChange')
-  async openChange(...resources: Resource[]): Promise<void> {
-    if (!resources) {
-      return;
-    }
-
-    if (resources.length === 1) {
-      // a resource group proxy object?
-      const [resourceGroup] = resources;
-      if (isResourceGroup(resourceGroup)) {
-        const resources = resourceGroup.resourceStates as Resource[];
-        return this.openChange(...resources);
-      }
-    }
-
+  async openChange(
+    ...args: (Resource | SourceControlResourceGroup)[]
+  ): Promise<void> {
+    const resources = expandGroup(args);
     const preview = resources.length === 1 ? undefined : false;
     for (const resource of resources) {
       await this._openResource(resource, preview, true, false);
@@ -463,84 +453,36 @@ export class CommandCenter {
 
   @command('hg.add')
   async add(...resourceStates: SourceControlResourceState[]): Promise<void> {
-    if (resourceStates.length === 0) {
-      const resource = this.getSCMResource();
-
-      if (!resource) {
-        return;
-      }
-
-      resourceStates = [resource];
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) => s instanceof Resource && s.resourceGroup instanceof UntrackedGroup,
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
-      repository.add(...uris),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) => r.resourceGroup instanceof UntrackedGroup,
+      ),
+      (repository, uris) => repository.add(...uris),
     );
   }
 
   @command('hg.forget')
   async forget(...resourceStates: SourceControlResourceState[]): Promise<void> {
-    if (resourceStates.length === 0) {
-      const resource = this.getSCMResource();
-
-      if (!resource) {
-        return;
-      }
-
-      resourceStates = [resource];
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) =>
-        s instanceof Resource &&
-        s.resourceGroup instanceof WorkingDirectoryGroup,
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
-      repository.forget(...uris),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) => r.resourceGroup instanceof WorkingDirectoryGroup,
+      ),
+      (repository, uris) => repository.forget(...uris),
     );
   }
 
-  @command('hg.stage') // run by repo
+  @command('hg.stage')
   async stage(...resourceStates: SourceControlResourceState[]): Promise<void> {
-    if (resourceStates.length === 0) {
-      const resource = this.getSCMResource();
-
-      if (!resource) {
-        return;
-      }
-
-      resourceStates = [resource];
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) =>
-        s instanceof Resource &&
-        (s.resourceGroup instanceof WorkingDirectoryGroup ||
-          s.resourceGroup instanceof MergeGroup),
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
-      repository.stage(...uris),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) =>
+          r.resourceGroup instanceof WorkingDirectoryGroup ||
+          r.resourceGroup instanceof MergeGroup,
+      ),
+      (repository, uris) => repository.stage(...uris),
     );
   }
 
@@ -727,24 +669,14 @@ export class CommandCenter {
   async markResolved(
     ...resourceStates: SourceControlResourceState[]
   ): Promise<void> {
-    if (resourceStates.length === 0) {
-      return;
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) =>
-        s instanceof Resource &&
-        s.resourceGroup instanceof ConflictGroup &&
-        s.mergeStatus === MergeStatus.UNRESOLVED,
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, _uris) =>
-      repository.resolve(resources, { mark: true }),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) =>
+          r.resourceGroup instanceof ConflictGroup &&
+          r.mergeStatus === MergeStatus.UNRESOLVED,
+      ),
+      (repository, uris) => repository.resolve(uris, { mark: true }),
     );
   }
 
@@ -752,24 +684,14 @@ export class CommandCenter {
   async resolve(
     ...resourceStates: SourceControlResourceState[]
   ): Promise<void> {
-    if (resourceStates.length === 0) {
-      return;
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) =>
-        s instanceof Resource &&
-        s.resourceGroup instanceof ConflictGroup &&
-        s.mergeStatus === MergeStatus.UNRESOLVED,
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, _uris) =>
-      repository.resolve(resources),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) =>
+          r.resourceGroup instanceof ConflictGroup &&
+          r.mergeStatus === MergeStatus.UNRESOLVED,
+      ),
+      (repository, uris) => repository.resolve(uris),
     );
   }
 
@@ -777,23 +699,14 @@ export class CommandCenter {
   async unresolve(
     ...resourceStates: SourceControlResourceState[]
   ): Promise<void> {
-    if (resourceStates.length === 0) {
-      return;
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) =>
-        s instanceof Resource &&
-        s.resourceGroup instanceof MergeGroup &&
-        s.mergeStatus !== MergeStatus.UNRESOLVED,
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, _uris) =>
-      repository.unresolve(resources),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) =>
+          r.resourceGroup instanceof MergeGroup &&
+          r.mergeStatus !== MergeStatus.UNRESOLVED,
+      ),
+      (repository, uris) => repository.unresolve(uris),
     );
   }
 
@@ -801,27 +714,12 @@ export class CommandCenter {
   async unstage(
     ...resourceStates: SourceControlResourceState[]
   ): Promise<void> {
-    if (resourceStates.length === 0) {
-      const resource = this.getSCMResource();
-
-      if (!resource) {
-        return;
-      }
-
-      resourceStates = [resource];
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) => s instanceof Resource && s.resourceGroup instanceof StagingGroup,
-    ) as Resource[];
-
-    if (!scmResources.length) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
-      repository.unstage(...uris),
+    await this.runByRepository(
+      this.selectResources(
+        resourceStates,
+        (r) => r.resourceGroup instanceof StagingGroup,
+      ),
+      (repository, uris) => repository.unstage(...uris),
     );
   }
 
@@ -832,47 +730,25 @@ export class CommandCenter {
 
   @command('hg.clean')
   async clean(...resourceStates: SourceControlResourceState[]): Promise<void> {
-    if (resourceStates.length === 0) {
-      const resource = this.getSCMResource();
-
-      if (!resource) {
-        return;
-      }
-
-      resourceStates = [resource];
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) => s instanceof Resource && s.isDirtyStatus,
-    ) as Resource[];
-
-    if (!scmResources.length) {
+    const resources = this.selectResources(
+      resourceStates,
+      (r) => r.isDirtyStatus,
+    );
+    const [added, discarded] = partition(
+      resources,
+      (r) => r.status === Status.ADDED,
+    );
+    if (
+      discarded.length > 0 &&
+      !(await interaction.confirmDiscardChanges(
+        discarded.map(fileNameOf),
+        added.map(fileNameOf),
+      ))
+    ) {
       return;
     }
 
-    const [discardResources, addedResources] = partition(
-      scmResources,
-      (s) => s.status !== Status.ADDED,
-    );
-    if (discardResources.length > 0) {
-      const confirmFilenames = discardResources.map((r) =>
-        path.basename(r.resourceUri.fsPath),
-      );
-      const addedFilenames = addedResources.map((r) =>
-        path.basename(r.resourceUri.fsPath),
-      );
-
-      const confirmed = await interaction.confirmDiscardChanges(
-        confirmFilenames,
-        addedFilenames,
-      );
-      if (!confirmed) {
-        return;
-      }
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
+    await this.runByRepository(resources, (repository, uris) =>
       repository.clean(...uris),
     );
   }
@@ -898,39 +774,23 @@ export class CommandCenter {
 
   @command('hg.purge')
   async purge(...resourceStates: SourceControlResourceState[]): Promise<void> {
-    if (resourceStates.length === 0) {
-      const resource = this.getSCMResource();
-
-      if (!resource) {
-        return;
-      }
-
-      resourceStates = [resource];
-    }
-
-    const scmResources = resourceStates.filter(
-      (s) => s instanceof Resource && s.resourceGroup instanceof UntrackedGroup,
-    ) as Resource[];
-    return this._purge(scmResources);
+    await this._purge(
+      this.selectResources(
+        resourceStates,
+        (r) => r.resourceGroup instanceof UntrackedGroup,
+      ),
+    );
   }
 
-  private async _purge(scmResources: Resource[]): Promise<void> {
-    if (!scmResources.length) {
-      return;
+  private async _purge(resources: Resource[]): Promise<void> {
+    if (
+      resources.length > 0 &&
+      (await interaction.confirmDeleteFiles(resources.map(fileNameOf)))
+    ) {
+      await this.runByRepository(resources, (repository, uris) =>
+        repository.purge(...uris),
+      );
     }
-
-    const fileNames = scmResources.map((r) =>
-      path.basename(r.resourceUri.fsPath),
-    );
-    const confirmed = await interaction.confirmDeleteFiles(fileNames);
-    if (!confirmed) {
-      return;
-    }
-
-    const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
-      repository.purge(...uris),
-    );
   }
 
   private async smartCommit(
@@ -1209,11 +1069,9 @@ export class CommandCenter {
         : ''
     }`;
     const choice = await interaction.pickRevision(refs, placeHolder);
-    if (choice) {
-      const ref = choice.type === RefType.Commit ? choice.commit : choice.name;
-      if (ref) {
-        await repository.update(ref);
-      }
+    const ref = choice && revisionOf(choice);
+    if (ref) {
+      await repository.update(ref);
     }
   }
 
@@ -1245,15 +1103,25 @@ export class CommandCenter {
     }
   }
 
+  private async getPathsOrWarn(
+    repository: Repository,
+    push: boolean,
+  ): Promise<Path[] | undefined> {
+    const paths = await repository.getPaths();
+    if (paths.length > 0) {
+      return paths;
+    }
+
+    const action = await interaction.warnNoPaths(push);
+    if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
+      commands.executeCommand('hg.openhgrc');
+    }
+    return undefined;
+  }
+
   @command('hg.pull', { repository: true })
   async pull(repository: Repository): Promise<void> {
-    const paths = await repository.getPaths();
-
-    if (paths.length === 0) {
-      const action = await interaction.warnNoPaths(false);
-      if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
-        commands.executeCommand('hg.openhgrc');
-      }
+    if (!(await this.getPathsOrWarn(repository, false))) {
       return;
     }
 
@@ -1366,11 +1234,7 @@ export class CommandCenter {
     const refs = await repository.getUpdateCandidates(false, false);
 
     const choice = await interaction.pickRevision(refs, 'Select a destination');
-
-    if (!choice) {
-      return;
-    }
-    const ref = choice.type === RefType.Commit ? choice.commit : choice.name;
+    const ref = choice && revisionOf(choice);
     if (!ref) {
       return;
     }
@@ -1400,29 +1264,24 @@ export class CommandCenter {
     return repository.shelve(options);
   }
 
+  private async pickAndUnshelve(
+    repository: Repository,
+    options: { keep?: boolean } = {},
+  ): Promise<void> {
+    const shelve = await interaction.pickShelve(await repository.getShelves());
+    if (shelve) {
+      await repository.unshelve({ name: shelve.name, ...options });
+    }
+  }
+
   @command('hg.unshelve', { repository: true })
   public async unshelve(repository: Repository): Promise<void> {
-    const shelves = await repository.getShelves();
-    const shelve = await interaction.pickShelve(shelves);
-
-    if (!shelve) {
-      return;
-    }
-
-    const opts = { name: shelve.name };
-    await repository.unshelve(opts);
+    await this.pickAndUnshelve(repository);
   }
 
   @command('hg.unshelveKeep', { repository: true })
   public async unshelveKeep(repository: Repository): Promise<void> {
-    const shelves = await repository.getShelves();
-    const shelve = await interaction.pickShelve(shelves);
-
-    if (!shelve) {
-      return;
-    }
-    const opts = { name: shelve.name, keep: true };
-    await repository.unshelve(opts);
+    await this.pickAndUnshelve(repository, { keep: true });
   }
 
   @command('hg.unshelveAbort', { repository: true })
@@ -1528,13 +1387,8 @@ export class CommandCenter {
 
   @command('hg.pushTo', { repository: true })
   async pushTo(repository: Repository): Promise<void> {
-    const paths = await repository.getPaths();
-
-    if (paths.length === 0) {
-      const action = await interaction.warnNoPaths(true);
-      if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
-        commands.executeCommand('hg.openhgrc');
-      }
+    const paths = await this.getPathsOrWarn(repository, true);
+    if (!paths) {
       return;
     }
 
@@ -1572,14 +1426,22 @@ export class CommandCenter {
     );
   }
 
-  @command('hg.logBranch', { repository: true })
-  async logBranch(repository: Repository): Promise<void> {
-    await interaction.presentLogMenu(
-      CommitSources.Branch,
-      { branch: '.' },
+  private presentLog(
+    repository: Repository,
+    source: CommitSources,
+    options: LogEntryOptions,
+  ): Promise<void> {
+    return interaction.presentLogMenu(
+      source,
+      options,
       typedConfig.useBookmarks,
       this.createLogMenuAPI(repository),
     );
+  }
+
+  @command('hg.logBranch', { repository: true })
+  async logBranch(repository: Repository): Promise<void> {
+    await this.presentLog(repository, CommitSources.Branch, { branch: '.' });
   }
 
   @command('hg.copyHash')
@@ -1600,22 +1462,14 @@ export class CommandCenter {
 
   @command('hg.logDefault', { repository: true })
   async logDefault(repository: Repository): Promise<void> {
-    await interaction.presentLogMenu(
-      CommitSources.Branch,
-      { branch: 'default' },
-      typedConfig.useBookmarks,
-      this.createLogMenuAPI(repository),
-    );
+    await this.presentLog(repository, CommitSources.Branch, {
+      branch: 'default',
+    });
   }
 
   @command('hg.logRepo', { repository: true })
   async logRepo(repository: Repository): Promise<void> {
-    await interaction.presentLogMenu(
-      CommitSources.Repo,
-      {},
-      typedConfig.useBookmarks,
-      this.createLogMenuAPI(repository),
-    );
+    await this.presentLog(repository, CommitSources.Repo, {});
   }
 
   @command('hg.fileLog')
@@ -1652,13 +1506,17 @@ export class CommandCenter {
     }
   }
 
+  /** Offers to turn bookmarks on if they are off. */
+  private async isUsingBookmarks(): Promise<boolean> {
+    return (
+      typedConfig.useBookmarks || !!(await interaction.warnNotUsingBookmarks())
+    );
+  }
+
   @command('hg.setBookmark', { repository: true })
   async setBookmark(repository: Repository): Promise<void> {
-    if (!typedConfig.useBookmarks) {
-      const switched = await interaction.warnNotUsingBookmarks();
-      if (!switched) {
-        return;
-      }
+    if (!(await this.isUsingBookmarks())) {
+      return;
     }
 
     const bookmarkName = await interaction.inputBookmarkName();
@@ -1699,11 +1557,8 @@ export class CommandCenter {
 
   @command('hg.removeBookmark', { repository: true })
   async removeBookmark(repository: Repository): Promise<void> {
-    if (!typedConfig.useBookmarks) {
-      const switched = await interaction.warnNotUsingBookmarks();
-      if (!switched) {
-        return;
-      }
+    if (!(await this.isUsingBookmarks())) {
+      return;
     }
 
     const bookmarkRefs = await repository.getBookmarks();
@@ -1745,14 +1600,7 @@ export class CommandCenter {
     const baseName = path.basename(uri.fsPath);
     const title = `${baseName} (#${rev1 ? rev1.revision : -1} vs. ${rev2.revision})`;
 
-    if (left && right) {
-      return await commands.executeCommand<void>(
-        'vscode.diff',
-        left,
-        right,
-        title,
-      );
-    }
+    await commands.executeCommand('vscode.diff', left, right, title);
   }
 
   private async diff(commit: Commit, uri: Uri) {
@@ -1761,57 +1609,38 @@ export class CommandCenter {
     const baseName = path.basename(uri.fsPath);
     const title = `${baseName} (#${commit.revision} vs. local)`;
 
-    if (left && right) {
-      return await commands.executeCommand<void>(
-        'vscode.diff',
-        left,
-        right,
-        title,
-      );
-    }
+    await commands.executeCommand('vscode.diff', left, right, title);
   }
 
   private createCommand(
-    id: string,
     key: string,
     method: Function,
     options: CommandOptions,
-  ): (...args: any[]) => Promise<any> | undefined {
-    const res = (...args) => {
-      let result: Promise<any>;
-
+  ): (...args: any[]) => Promise<any> {
+    const run = async (args: any[]) => {
       if (!options.repository) {
-        result = Promise.resolve(method.apply(this, args));
-      } else {
-        // try to guess the repository based on the first argument
-        const repository = this.model.getRepository(args[0]);
-        let repositoryPromise: Promise<Repository | undefined>;
-
-        if (repository) {
-          repositoryPromise = Promise.resolve(repository);
-        } else if (this.model.repositories.length === 1) {
-          repositoryPromise = Promise.resolve(this.model.repositories[0]);
-        } else {
-          repositoryPromise = this.model.pickRepository();
-        }
-
-        result = repositoryPromise.then((repository) => {
-          if (!repository) {
-            return Promise.resolve();
-          }
-
-          return Promise.resolve(method.apply(this, [repository, ...args]));
-        });
+        return method.apply(this, args);
       }
 
-      return result.catch(async (err) => {
-        const openLog = await interaction.errorPromptOpenLog(err);
-        if (openLog) {
+      // try to guess the repository based on the first argument
+      const { repositories } = this.model;
+      const repository =
+        this.model.getRepository(args[0]) ||
+        (repositories.length === 1
+          ? repositories[0]
+          : await this.model.pickRepository());
+      return repository && method.apply(this, [repository, ...args]);
+    };
+    const res = async (...args: any[]) => {
+      try {
+        return await run(args);
+      } catch (err) {
+        if (await interaction.errorPromptOpenLog(err)) {
           this.outputChannel.show();
         } else {
           this.focusScm();
         }
-      });
+      }
     };
 
     // patch this object, so people can call methods directly
@@ -1819,78 +1648,51 @@ export class CommandCenter {
     return res;
   }
 
-  private getSCMResource(uri?: Uri): Resource | undefined {
-    uri = uri
-      ? uri
-      : window.activeTextEditor && window.activeTextEditor.document.uri;
-
-    if (!uri) {
+  private getSCMResource(
+    uri = window.activeTextEditor?.document.uri,
+  ): Resource | undefined {
+    if (uri?.scheme === 'hg') {
+      uri = uri.with({ scheme: 'file' });
+    }
+    if (uri?.scheme !== 'file') {
       return undefined;
     }
 
-    if (uri.scheme === 'hg') {
-      uri = uri.with({ scheme: 'file' });
-    }
-
-    if (uri.scheme === 'file') {
-      const repository = this.model.getRepository(uri);
-
-      if (!repository) {
-        return undefined;
-      }
-
-      return (
-        repository.workingDirectoryGroup.getResource(uri) ||
-        repository.stagingGroup.getResource(uri) ||
-        repository.untrackedGroup.getResource(uri) ||
-        repository.mergeGroup.getResource(uri) ||
-        repository.conflictGroup.getResource(uri)
-      );
-    }
+    return this.model.getRepository(uri)?.findResourceByUri(uri);
   }
 
-  private runByRepository<T>(
-    resource: Uri,
-    fn: (repository: Repository, resource: Uri) => Promise<T>,
-  ): Promise<T[]>;
-  private runByRepository<T>(
-    resources: Uri[],
-    fn: (repository: Repository, resources: Uri[]) => Promise<T>,
-  ): Promise<T[]>;
-  private async runByRepository<T>(
-    arg: Uri | Uri[],
-    fn: (repository: Repository, resources: any) => Promise<T>,
-  ): Promise<T[]> {
-    const resources = arg instanceof Uri ? [arg] : arg;
-    const isSingleResource = arg instanceof Uri;
-
-    const groups = resources.reduce(
-      (result, resource) => {
-        const repository = this.model.getRepository(resource);
-
-        if (!repository) {
-          console.warn('Could not find hg repository for ', resource);
-          return result;
-        }
-
-        const tuple = result.filter((r) => r.repository === repository)[0];
-
-        if (tuple) {
-          tuple.resources.push(resource);
-        } else {
-          result.push({ repository, resources: [resource] });
-        }
-
-        return result;
-      },
-      [] as { repository: Repository; resources: Uri[] }[],
+  /** The ones that `isIncluded` accepts, or the active file when there are none. */
+  private selectResources(
+    resourceStates: SourceControlResourceState[],
+    isIncluded: (resource: Resource) => boolean,
+  ): Resource[] {
+    // can be empty when called from a keybinding
+    const candidates = resourceStates.length
+      ? resourceStates
+      : [this.getSCMResource()];
+    return candidates.filter(
+      (r): r is Resource => r instanceof Resource && isIncluded(r),
     );
+  }
 
-    const promises = groups.map(({ repository, resources }) =>
-      fn(repository as Repository, isSingleResource ? resources[0] : resources),
+  private async runByRepository(
+    resources: Resource[],
+    fn: (repository: Repository, uris: Uri[]) => Promise<void>,
+  ): Promise<void> {
+    const urisByRepository = new Map<Repository, Uri[]>();
+    for (const { resourceUri } of resources) {
+      const repository = this.model.getRepository(resourceUri);
+      if (!repository) {
+        console.warn('Could not find hg repository for ', resourceUri);
+        continue;
+      }
+      const uris = urisByRepository.get(repository) || [];
+      urisByRepository.set(repository, [...uris, resourceUri]);
+    }
+
+    await Promise.all(
+      [...urisByRepository].map(([repository, uris]) => fn(repository, uris)),
     );
-
-    return Promise.all(promises);
   }
 
   dispose(): void {

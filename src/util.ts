@@ -4,9 +4,8 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Event } from 'vscode';
+import { Event, window } from 'vscode';
 import * as nodePath from 'path';
-import { dirname } from 'path';
 import * as fs from 'fs';
 import * as tmp from 'tmp';
 
@@ -27,16 +26,11 @@ export function toDisposable(dispose: () => void): IDisposable {
   return { dispose };
 }
 
-export function combinedDisposable(disposables: IDisposable[]): IDisposable {
+function combinedDisposable(disposables: IDisposable[]): IDisposable {
   return toDisposable(() => dispose(disposables));
 }
 
 export const EmptyDisposable = toDisposable(() => null);
-
-export function mapEvent<I, O>(event: Event<I>, map: (i: I) => O): Event<O> {
-  return (listener, thisArgs = null, disposables?) =>
-    event((i) => listener.call(thisArgs, map(i)), null, disposables);
-}
 
 export function filterEvent<T>(
   event: Event<T>,
@@ -45,6 +39,11 @@ export function filterEvent<T>(
   return (listener, thisArgs = null, disposables?) =>
     event((e) => filter(e) && listener.call(thisArgs, e), null, disposables);
 }
+
+export const onDidFocusWindow = filterEvent(
+  window.onDidChangeWindowState,
+  (e) => e.focused,
+);
 
 export function anyEvent<T>(...events: Event<T>[]): Event<T> {
   return (listener, thisArgs = null, disposables?) => {
@@ -83,30 +82,6 @@ export function eventToPromise<T>(event: Event<T>): Promise<T> {
   return new Promise((c) => once(event)(c));
 }
 
-// TODO@Joao: replace with Object.assign
-export function assign<T>(destination: T, ...sources: any[]): T {
-  for (const source of sources) {
-    Object.keys(source).forEach((key) => (destination[key] = source[key]));
-  }
-
-  return destination;
-}
-
-export function uniqBy<T>(arr: T[], fn: (el: T) => string): T[] {
-  const seen = Object.create(null);
-
-  return arr.filter((el) => {
-    const key = fn(el);
-
-    if (seen[key]) {
-      return false;
-    }
-
-    seen[key] = true;
-    return true;
-  });
-}
-
 export function groupBy<T>(
   arr: T[],
   fn: (el: T) => string,
@@ -133,68 +108,6 @@ export function partition<T>(
     },
     <[T[], T[]]>[[], []],
   );
-}
-
-export function denodeify<R>(fn: Function): (...args) => Promise<R> {
-  return (...args) =>
-    new Promise((c, e) => fn(...args, (err, r) => (err ? e(err) : c(r))));
-}
-
-export function nfcall<R>(fn: Function, ...args: any[]): Promise<R> {
-  return new Promise((c, e) => fn(...args, (err, r) => (err ? e(err) : c(r))));
-}
-
-export async function mkdirp(path: string, mode?: number): Promise<boolean> {
-  const mkdir = async () => {
-    try {
-      await nfcall(fs.mkdir, path, mode);
-    } catch (err) {
-      if (err.code === 'EEXIST') {
-        const stat = await nfcall<fs.Stats>(fs.stat, path);
-
-        if (stat.isDirectory()) {
-          return;
-        }
-
-        throw new Error(`'${path}' exists and is not a directory.`);
-      }
-
-      throw err;
-    }
-  };
-
-  // is root?
-  if (path === dirname(path)) {
-    return true;
-  }
-
-  try {
-    await mkdir();
-  } catch (err) {
-    if (err.code !== 'ENOENT') {
-      throw err;
-    }
-
-    await mkdirp(dirname(path), mode);
-    await mkdir();
-  }
-
-  return true;
-}
-
-export function uniqueFilter<T>(keyFn: (t: T) => string): (t: T) => boolean {
-  const seen: { [key: string]: boolean } = Object.create(null);
-
-  return (element) => {
-    const key = keyFn(element);
-
-    if (seen[key]) {
-      return false;
-    }
-
-    seen[key] = true;
-    return true;
-  };
 }
 
 function isWindowsPath(path: string): boolean {

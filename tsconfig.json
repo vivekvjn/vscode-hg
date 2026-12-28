@@ -7,6 +7,7 @@
     "outDir": "out",
     "rootDir": ".",
     "sourceMap": true,
+    "noUnusedLocals": true,
     "experimentalDecorators": true,
     // Keep the pre-ES2022 class field behaviour this code was written against
     "useDefineForClassFields": false,

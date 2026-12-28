@@ -23,7 +23,7 @@ import { Model, ModelChangeEvent, OriginalResourceChangeEvent } from './model';
 import {
   EmptyDisposable,
   eventToPromise,
-  filterEvent,
+  onDidFocusWindow,
   isSameOrInside,
   pathEquals,
 } from './util';
@@ -86,10 +86,6 @@ export class HgFileSystemProvider implements FileSystemProvider {
   @throttle
   private async fireChangeEvents(): Promise<void> {
     if (!window.state.focused) {
-      const onDidFocusWindow = filterEvent(
-        window.onDidChangeWindowState,
-        (e) => e.focused,
-      );
       await eventToPromise(onDidFocusWindow);
     }
 

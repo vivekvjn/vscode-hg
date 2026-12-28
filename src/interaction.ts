@@ -820,7 +820,7 @@ export namespace interaction {
       return commands.diffToParent(f, details);
     };
     const filePickItems = details.files.map(
-      (f) => new FileStatusQuickPickItem(f, details, fileActionFactory(f)),
+      (f) => new FileStatusQuickPickItem(f, fileActionFactory(f)),
     );
     const backToSelfRunnable = () =>
       presentCommitDetails(details, back, commands);
@@ -1295,7 +1295,6 @@ class FileStatusQuickPickItem extends RunnableQuickPickItem {
 
   constructor(
     private status: IFileStatus,
-    private commitDetails: CommitDetails,
     private action: RunnableAction,
   ) {
     super();

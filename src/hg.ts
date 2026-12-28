@@ -13,7 +13,6 @@ import {
   IDisposable,
   toDisposable,
   dispose,
-  mkdirp,
   asciiOnly,
   writeToTempFile,
 } from './util';
@@ -461,7 +460,6 @@ const OWN_PROCESS_COMMANDS = [
 
 export class Hg {
   private hgPath: string;
-  private version: string;
   private servers = new Map<string, ServerEntry>(); // by repository root
   private instrumentEnabled: boolean;
   private useServer: boolean;
@@ -476,7 +474,6 @@ export class Hg {
 
   constructor(options: IHgOptions) {
     this.hgPath = options.hgPath;
-    this.version = options.version;
     this.instrumentEnabled = options.enableInstrumentation;
     this.encodings = findEncodings(this.hgPath);
 
@@ -617,7 +614,7 @@ export class Hg {
       url.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, '') || 'repository';
     const folderPath = path.join(parentPath, folderName);
 
-    await mkdirp(parentPath);
+    await fs.promises.mkdir(parentPath, { recursive: true });
     await this.exec(parentPath, ['clone', url, folderPath]);
     return folderPath;
   }
