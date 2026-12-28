@@ -104,6 +104,9 @@ export interface GetRefsOptions {
   excludeTags?: boolean;
 }
 
+/** What hg has for changes that aren't committed. */
+export const UNCOMMITTED_HASH = 'f'.repeat(40);
+
 export interface ILineAnnotation {
   hash: string;
   user: string;
@@ -1657,7 +1660,7 @@ export class Repository {
 
   async annotate(filePath: string, rev?: string): Promise<ILineAnnotation[]> {
     const templateFields = [
-      'short(node)',
+      'node',
       'shortdate(date)',
       'person(author)',
       'firstline(desc)',
@@ -1665,7 +1668,7 @@ export class Repository {
     const args = [
       'annotate',
       '-T',
-      `"{lines % '{${templateFields.join('}|{')}}\\n'}"`,
+      `{lines % '{${templateFields.join('}|{')}}\\n'}`,
       filePath,
     ];
     if (rev) {

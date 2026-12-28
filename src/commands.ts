@@ -7,6 +7,7 @@
 import {
   Uri,
   commands,
+  env,
   Disposable,
   window,
   workspace,
@@ -1436,6 +1437,11 @@ export class CommandCenter {
       typedConfig.useBookmarks,
       this.createLogMenuAPI(repository),
     );
+  }
+
+  @command('hg.copyHash')
+  async copyHash(hash: string): Promise<void> {
+    await env.clipboard.writeText(hash);
   }
 
   @command('hg.logRev', { repository: true })

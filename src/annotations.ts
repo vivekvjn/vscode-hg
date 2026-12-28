@@ -22,12 +22,17 @@ import {
   MarkdownString,
   TextDocumentChangeEvent,
 } from 'vscode';
-import { Hg, ILineAnnotation } from './hg';
+import { Hg, ILineAnnotation, UNCOMMITTED_HASH } from './hg';
 import { Model, ModelChangeEvent } from './model';
 import { Repository } from './repository';
 import typedConfig from './config';
+import * as nls from 'vscode-nls';
+
+const localize = nls.loadMessageBundle();
 
 const GUTTER_CHARACTER_WIDTH = 50;
+
+const shortHash = (hash: string) => hash.slice(0, 12);
 
 const currentLineDecoration: TextEditorDecorationType =
   window.createTextEditorDecorationType({
@@ -212,7 +217,7 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
   }
 
   formatAnnotation(annotation: ILineAnnotation): string {
-    if (annotation.hash === 'ffffffffffff') {
+    if (annotation.hash === UNCOMMITTED_HASH) {
       return 'Uncommitted changes';
     } else {
       return `${annotation.user}, ${annotation.date?.toLocaleDateString()} • ${
@@ -338,9 +343,17 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
     annotation: ILineAnnotation,
     _fileUri: Uri,
   ): MarkdownString {
-    const commandArgs = encodeURIComponent(JSON.stringify([annotation.hash]));
-    const commandUri = Uri.parse(`command:hg.logRev?${commandArgs}`);
-    let hoverMsg = new MarkdownString(`[${annotation.hash}](${commandUri}): `);
+    if (annotation.hash === UNCOMMITTED_HASH) {
+      return new MarkdownString('Uncommitted changes');
+    }
+
+    const args = encodeURIComponent(JSON.stringify([annotation.hash]));
+    const copyTitle = localize('copy hash', 'Copy full hash');
+    let hoverMsg = new MarkdownString(
+      `[${shortHash(annotation.hash)}](command:hg.logRev?${args}) ` +
+        `[$(copy)](command:hg.copyHash?${args} "${copyTitle}"): `,
+      true, // for the icon
+    );
     hoverMsg = hoverMsg.appendText(
       `${annotation.user} &bullet; ${annotation.description}`,
     );
@@ -349,10 +362,10 @@ export class GutterAnnotationProvider extends BaseAnnotationProvider {
   }
 
   formatAnnotation(annotation: ILineAnnotation): string {
-    if (annotation.hash === 'ffffffffffff') {
+    if (annotation.hash === UNCOMMITTED_HASH) {
       return 'Uncommitted changes'.padEnd(GUTTER_CHARACTER_WIDTH);
     } else if (!annotation.description) {
-      return annotation.hash.padEnd(GUTTER_CHARACTER_WIDTH);
+      return shortHash(annotation.hash).padEnd(GUTTER_CHARACTER_WIDTH);
     } else {
       const dateString = annotation.date?.toLocaleDateString() || '';
       const descriptionWidth = GUTTER_CHARACTER_WIDTH - dateString.length - 2;

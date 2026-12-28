@@ -1,5 +1,5 @@
 import { TextDocument, Range } from 'vscode';
-import { ILineAnnotation } from './hg';
+import { ILineAnnotation, UNCOMMITTED_HASH } from './hg';
 
 export interface LineChange {
   readonly originalStartLineNumber: number;
@@ -111,7 +111,7 @@ export function applyLineChangesToAnnotations(
         ...new Array<ILineAnnotation>(
           diff.modifiedEndLineNumber - fromLine,
         ).fill({
-          hash: 'ffffffffffff',
+          hash: UNCOMMITTED_HASH,
           user: 'You',
           date: undefined,
           description: 'Uncommitted changes',
