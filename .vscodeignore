@@ -2,6 +2,7 @@
 .husky/**
 .vscode/**
 .vscode-test/**
+.playground/**
 .vscode-test.mjs
 .github/**
 coverage/**
@@ -9,6 +10,7 @@ coverage/**
 .prettierrc
 commitlint.config.js
 eslint.config.mjs
+out/scripts/**
 out/test/**
 src/**
 test/**

@@ -8,7 +8,14 @@ The easiest way is the dev container, which has Node, pnpm, Mercurial and everyt
 
 Without it, install Node 26, [pnpm](https://pnpm.io) and [Mercurial](https://www.mercurial-scm.org), then run `pnpm install`.
 
-Press <kbd>F5</kbd> to start a second VS Code window with the extension loaded.
+Press <kbd>F5</kbd> to start a second VS Code window with the extension loaded. It opens a small project made for trying things out, in `.playground/project`, with:
+
+- a change of every kind that isn't committed yet, and a shelved one
+- commits to push to and pull from `.playground/server`, which give you two heads to merge
+- branches to merge: `feature/docs` merges cleanly and `feature/polite` has a conflict
+- a closed branch, a tag, a bookmark and a subrepository
+
+Your changes there stay until you start with **Run Extension (new playground)** from the **Run and Debug** view, which makes a new one.
 
 | Command                      | What it does                                                     |
 | ---------------------------- | ---------------------------------------------------------------- |
@@ -34,6 +41,7 @@ Each pull request's CI run also has a built `.vsix` to download, named `vsix`.
 | `src/interaction.ts`               | Messages, prompts and pickers                                                          |
 | `src/annotations.ts`               | Who last changed each line                                                             |
 | `test/`                            | Automated tests, which use real repositories in temporary folders                      |
+| `scripts/playground.mts`           | Makes the project that <kbd>F5</kbd> opens                                             |
 | `scripts/manual-tests/`            | PowerShell scripts that set up repositories for trying out incoming changes on Windows |
 | `package.json`, `package.nls.json` | Commands, menus and settings, and their English text                                   |
 

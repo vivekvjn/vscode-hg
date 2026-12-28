@@ -4,6 +4,7 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
+			"label": "watch",
 			"type": "npm",
 			"script": "watch",
 			"problemMatcher": "$tsc-watch",
@@ -15,6 +16,36 @@
 				"kind": "build",
 				"isDefault": true
 			}
+		},
+		{
+			"label": "playground",
+			"type": "process",
+			"command": "node",
+			"args": ["scripts/playground.mts"],
+			"problemMatcher": [],
+			"presentation": {
+				"reveal": "silent"
+			}
+		},
+		{
+			"label": "new playground",
+			"type": "process",
+			"command": "node",
+			"args": ["scripts/playground.mts", "--reset"],
+			"problemMatcher": [],
+			"presentation": {
+				"reveal": "silent"
+			}
+		},
+		{
+			"label": "build and playground",
+			"dependsOn": ["watch", "playground"],
+			"problemMatcher": []
+		},
+		{
+			"label": "build and new playground",
+			"dependsOn": ["watch", "new playground"],
+			"problemMatcher": []
 		}
 	]
 }

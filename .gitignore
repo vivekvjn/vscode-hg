@@ -7,3 +7,4 @@ scripts/manual-tests/sandbox/
 
 .vscode-test/
 coverage/
+.playground/
