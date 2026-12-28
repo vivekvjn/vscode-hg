@@ -77,8 +77,8 @@ pnpm run package              # builds hg-2.1.0.vsix
 git push origin release:main
 git tag -s v2.1.0 -m v2.1.0 release
 git push origin v2.1.0
-pnpm exec vsce publish --packagePath hg-2.1.0.vsix
+gh workflow run publish.yml -f tag=v2.1.0
 gh release create v2.1.0 hg-2.1.0.vsix --title 2.1.0 --notes-file notes.md
 ```
 
-Publishing needs access to the `vivekvijayan` publisher: run `pnpm exec vsce login vivekvijayan` once first.
+The [Publish workflow](.github/workflows/publish.yml) builds the tagged version and publishes it. It needs no token, as the `vivekvijayan` publisher has a Trusted Publishing policy on the [Marketplace](https://marketplace.visualstudio.com/manage) that allows this workflow in the `marketplace` environment.
