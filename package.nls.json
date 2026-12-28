@@ -87,5 +87,5 @@
     "config.pushPullScope.current": "Only the current branch / bookmark",
     "config.pushPullScope.default": "Only the default branch / bookmarks on the default branch",
     "config.useBookmarks": "Use bookmarks instead of branches",
-    "config.lineAnnotationEnabled": "Show hg annotation at the end of the line"
+    "config.lineAnnotationEnabled": "Show who last changed the current line, at the end of it"
 }

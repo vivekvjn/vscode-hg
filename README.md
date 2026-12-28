@@ -34,7 +34,7 @@ View all your changes, or a whole commit from the log, in one editor. Changed yo
 
 ### See what changed, and who changed it
 
-Files show their status in the explorer and on their tabs, and changed lines are marked in the margin. Turn on `hg.lineAnnotationEnabled` to see who last changed the current line, or run **Hg: Toggle annotations for this file** to see it for every line.
+Files show their status in the explorer and on their tabs, and changed lines are marked in the margin. The end of the current line shows who last changed it. Run **Hg: Toggle annotations for this file** to see it for every line.
 
 ![File statuses in the explorer, and the author of the current line](images/explorer.png)
 
@@ -75,7 +75,7 @@ The defaults suit most people. To change them, search for `hg.` in the VS Code s
 | `hg.autoRefresh`            | `true`     | Refreshes when files change. When off, use **Hg: Refresh**.                                                                                   |
 | `hg.countBadge`             | `"all"`    | Files counted on the Source Control icon: `all`, `tracked` (leaves out untracked files) or `off`.                                             |
 | `hg.decorations.enabled`    | `true`     | Shows the status of files in the explorer and on editor tabs.                                                                                 |
-| `hg.lineAnnotationEnabled`  | `false`    | Shows who last changed the current line, at the end of it.                                                                                    |
+| `hg.lineAnnotationEnabled`  | `true`     | Shows who last changed the current line, at the end of it.                                                                                    |
 | `hg.detectSubrepos`         | `true`     | Also opens the subrepositories listed in `.hgsub`.                                                                                            |
 | `hg.ignoreMissingHgWarning` | `false`    | Hides the warning shown when `hg` can't be found.                                                                                             |
 

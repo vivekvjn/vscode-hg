@@ -1068,7 +1068,7 @@
         "hg.lineAnnotationEnabled": {
           "type": "boolean",
           "description": "%config.lineAnnotationEnabled%",
-          "default": false
+          "default": true
         }
       }
     },

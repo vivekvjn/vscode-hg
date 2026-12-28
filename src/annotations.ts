@@ -24,14 +24,16 @@ import {
   TextDocumentChangeEvent,
 } from 'vscode';
 import { Hg, ILineAnnotation, UNCOMMITTED_HASH } from './hg';
-import { Model, ModelChangeEvent } from './model';
-import { Repository } from './repository';
+import { Model } from './model';
+import { Operation, Repository } from './repository';
 import typedConfig from './config';
 import * as nls from 'vscode-nls';
+import { humanise } from './humanise';
 
 const localize = nls.loadMessageBundle();
 
 const GUTTER_CHARACTER_WIDTH = 50;
+const MAX_MESSAGE_LENGTH = 50;
 
 const shortHash = (hash: string) => hash.slice(0, 12);
 
@@ -52,24 +54,29 @@ const gutterDecoration: TextEditorDecorationType =
     },
     rangeBehavior: DecorationRangeBehavior.ClosedOpen,
   } as DecorationRenderOptions);
+
+interface CachedAnnotations {
+  version: string; // of what they were made from
+  annotations: Promise<ILineAnnotation[]>;
+}
+
 const fileCache = new (class LineAnnotationCache {
-  private fileAnnotationCache = new Map<
-    Uri,
-    { savedAt: number; annotations: Promise<ILineAnnotation[]> }
-  >();
+  private fileAnnotationCache = new Map<Uri, CachedAnnotations>();
 
   async getFileAnnotations(
     repo: Repository,
     uri: Uri,
   ): Promise<ILineAnnotation[]> {
-    // These are for the file on disk, so are out of date once that changes
-    const { mtimeMs: savedAt } = await fs.promises.stat(uri.fsPath);
+    // These are for the file on disk, and what it is compared with
+    const { mtimeMs } = await fs.promises.stat(uri.fsPath);
+    const parents = repo.repoStatus?.parents.map((p) => p.commit) ?? [];
+    const version = [mtimeMs, ...parents].join();
     const cached = this.fileAnnotationCache.get(uri);
-    if (cached && cached.savedAt === savedAt) {
+    if (cached && cached.version === version) {
       return cached.annotations;
     }
 
-    const entry = { savedAt, annotations: repo.annotate(uri, 'wdir()') };
+    const entry = { version, annotations: repo.annotate(uri, 'wdir()') };
     this.fileAnnotationCache.set(uri, entry);
     try {
       return await entry.annotations;
@@ -81,12 +88,10 @@ const fileCache = new (class LineAnnotationCache {
     }
   }
 
-  clearFileCache(file?: Uri | TextDocument): void {
+  clearFileCache(document?: TextDocument): void {
     // Clear cache of a single file if given, or the whole thing
-    if (file instanceof Uri) {
-      this.fileAnnotationCache.delete(file);
-    } else if (file) {
-      this.fileAnnotationCache.delete((file as TextDocument).uri);
+    if (document) {
+      this.fileAnnotationCache.delete(document.uri);
     } else {
       this.fileAnnotationCache.clear();
     }
@@ -151,56 +156,87 @@ abstract class BaseAnnotationProvider extends Disposable {
 }
 
 export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
+  private stopped: boolean;
+  private watched: Disposable[];
+
   applyConfiguration(): void {
-    if (typedConfig.lineAnnotationEnabled) {
-      this.start();
-    } else {
+    if (!typedConfig.lineAnnotationEnabled) {
       this.stop();
+    } else if (!this.disposable) {
+      this.start();
+    }
+  }
+
+  onTextEditorSelectionChanged({ textEditor }: TextEditorSelectionChangeEvent) {
+    // Other schemes include the output panel, and the commit message
+    if (textEditor.document.uri.scheme === 'file') {
+      this.annotate(textEditor);
+    }
+  }
+
+  private onActiveTextEditorChanged(): void {
+    const active = window.activeTextEditor;
+    window.visibleTextEditors
+      .filter((editor) => editor !== active)
+      .forEach((editor) => editor.setDecorations(currentLineDecoration, []));
+    if (active?.document.uri.scheme === 'file') {
+      this.annotate(active);
     }
   }
 
   @debounce(100)
-  async onTextEditorSelectionChanged(
-    event: TextEditorSelectionChangeEvent,
-  ): Promise<void> {
-    const { textEditor } = event;
-    const { version } = textEditor.document;
+  private async annotate(textEditor: TextEditor): Promise<void> {
+    const { document } = textEditor;
+    const { version } = document;
     const activeLines = () => textEditor.selections.map((x) => x.active.line);
     const selections = activeLines();
-    if (event.textEditor.document.uri.scheme !== 'file') {
-      return;
+    let annotations: ILineAnnotation[] = [];
+    try {
+      annotations = await this.getAnnotations(document);
+    } catch (e) {
+      // hg has logged the reason, or the file is gone
     }
-    const repo = this.model.getRepository(event.textEditor.document.uri);
-    if (!repo) {
-      return;
-    }
-    const uncommittedChangeDiffs = await this.diffUnsavedContents(
-      event.textEditor.document,
-    );
-    const workingCopyAnnotations = await fileCache.getFileAnnotations(
-      repo,
-      event.textEditor.document.uri,
-    );
-    const annotations = applyLineChangesToAnnotations(
-      workingCopyAnnotations,
-      uncommittedChangeDiffs,
-    );
 
     // The cursor or text changed while hg ran, so this would be misplaced
     if (
-      textEditor.document.version !== version ||
+      this.stopped ||
+      document.version !== version ||
       activeLines().join() !== selections.join()
     ) {
       return;
     }
 
-    const decorations = this.generateDecorations(
-      annotations,
-      selections,
-      event.textEditor.document,
+    textEditor.setDecorations(
+      currentLineDecoration,
+      this.generateDecorations(annotations, selections, document),
     );
+  }
 
-    event.textEditor.setDecorations(currentLineDecoration, decorations);
+  /** Returns none for files that aren't tracked. */
+  private async getAnnotations(
+    document: TextDocument,
+  ): Promise<ILineAnnotation[]> {
+    const { uri } = document;
+    const repo = this.model.getRepository(uri);
+    if (
+      this.stopped ||
+      !repo ||
+      repo.untrackedGroup.getResource(uri) ||
+      /\/\.hg\//.test(uri.path)
+    ) {
+      return [];
+    }
+
+    const unsavedChanges = await this.diffUnsavedContents(document);
+    const annotations = await fileCache.getFileAnnotations(repo, uri);
+    // Every line of an ignored file is uncommitted, but it isn't a change
+    if (
+      annotations.every(({ hash }) => hash === UNCOMMITTED_HASH) &&
+      !repo.findTrackedResourceByUri(uri)
+    ) {
+      return [];
+    }
+    return applyLineChangesToAnnotations(annotations, unsavedChanges);
   }
 
   generateDecorations(
@@ -208,7 +244,7 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
     selections: number[],
     document: TextDocument,
   ): DecorationOptions[] {
-    const color = new ThemeColor('editorOverviewRuler.modifiedForeground');
+    const color = new ThemeColor('editorInlayHint.foreground');
     return [...new Set(selections)]
       .filter((line) => annotations[line])
       .map((line) => ({
@@ -230,29 +266,53 @@ export class CurrentLineAnnotationProvider extends BaseAnnotationProvider {
       }));
   }
 
+  /** The same format as GitLens has. */
   formatAnnotation(annotation: ILineAnnotation): string {
     if (annotation.hash === UNCOMMITTED_HASH) {
-      return 'Uncommitted changes';
-    } else {
-      return `${annotation.user}, ${annotation.date?.toLocaleDateString()} • ${
-        annotation.description
-      }`;
+      return 'You • Uncommitted changes';
     }
+    const { user, isYou, date, description } = annotation;
+    const age = date ? `, ${humanise.relativeTime(date)}` : '';
+    const message =
+      description.length > MAX_MESSAGE_LENGTH
+        ? `${description.slice(0, MAX_MESSAGE_LENGTH - 1)}…`
+        : description;
+    return `${isYou ? 'You' : user}${age} • ${message}`;
   }
 
-  @debounce(1000)
-  onRepositoryChanged(_e: ModelChangeEvent): void {
-    fileCache.clearFileCache();
+  private watch(repository: Repository): void {
+    // Commits, updates and the like change the annotations
+    this.watched.push(
+      repository.onDidRunOperation((operation) => {
+        if (operation !== Operation.Annotate) {
+          this.onActiveTextEditorChanged();
+        }
+      }),
+    );
   }
 
   start(): void {
+    this.stopped = false;
+    this.watched = [];
     this.disposable = Disposable.from(
       window.onDidChangeTextEditorSelection(
         this.onTextEditorSelectionChanged,
         this,
       ),
+      window.onDidChangeActiveTextEditor(this.onActiveTextEditorChanged, this),
       workspace.onDidCloseTextDocument(fileCache.clearFileCache, fileCache),
-      this.model.onDidChangeRepository(this.onRepositoryChanged, this),
+      this.model.onDidOpenRepository(this.watch, this),
+      new Disposable(() => this.watched.forEach((w) => w.dispose())),
+    );
+    this.model.repositories.forEach(this.watch, this);
+    this.onActiveTextEditorChanged();
+  }
+
+  stop(): void {
+    super.stop();
+    this.stopped = true;
+    window.visibleTextEditors.forEach((editor) =>
+      editor.setDecorations(currentLineDecoration, []),
     );
   }
 }

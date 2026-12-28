@@ -122,6 +122,7 @@ export const UNCOMMITTED_HASH = 'f'.repeat(40);
 export interface ILineAnnotation {
   hash: string;
   user: string;
+  isYou?: boolean;
   date?: Date;
   description: string;
 }
@@ -448,8 +449,9 @@ async function getIgnoreFileState(root: string): Promise<string> {
 const MIN_SERVER_UPTIME_MILLIS = 10 * 1000;
 
 // A server runs one command at a time, so these would hold up the others while
-// they wait for the network or hooks
+// they wait for the network or hooks, or read the whole history of a large file
 const OWN_PROCESS_COMMANDS = [
+  'annotate',
   'clone',
   'commit',
   'incoming',
@@ -1732,10 +1734,21 @@ export class Repository {
     });
   }
 
+  /** Whom the next commit will be by. */
+  private async getUsername(): Promise<string | undefined> {
+    try {
+      const args = ['log', '-r', 'wdir()', '-T', '{author}'];
+      return (await this.run(args, { logErrors: false })).stdout;
+    } catch (e) {
+      return undefined; // there may be none
+    }
+  }
+
   async annotate(filePath: string, rev?: string): Promise<ILineAnnotation[]> {
     const templateFields = [
       'node',
-      'shortdate(date)',
+      'date|hgdate', // seconds, and the time zone
+      'author',
       'person(author)',
       'firstline(desc)',
     ];
@@ -1748,16 +1761,20 @@ export class Repository {
     if (rev) {
       args.push('-r', rev);
     }
-    const annotateResult = await this.run(args);
-    const lines = annotateResult.stdout.trim().split('\n');
-    return lines.map((annotation) => {
-      const components = annotation.split('|', templateFields.length);
+    const [annotateResult, you] = await Promise.all([
+      this.run(args),
+      this.getUsername(),
+    ]);
+    const lines = annotateResult.stdout.split('\n').filter((line) => line);
+    return lines.map((annotation): ILineAnnotation => {
+      const [hash, date, author, user, ...description] = annotation.split('|');
       return {
-        hash: components[0],
-        date: new Date(components[1]),
-        user: components[2],
-        description: components[3],
-      } as ILineAnnotation;
+        hash,
+        date: new Date(parseInt(date) * 1000),
+        user,
+        isYou: author === you,
+        description: description.join('|'),
+      };
     });
   }
 

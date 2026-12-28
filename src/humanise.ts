@@ -68,6 +68,26 @@ export namespace humanise {
     }
   }
 
+  /** Such as "2 weeks ago". Unlike ageFromNow, it never gives the date. */
+  export function relativeTime(date: Date, now = new Date()): string {
+    const seconds = (now.getTime() - date.getTime()) / 1000;
+    const units: [Intl.RelativeTimeFormatUnit, number][] = [
+      ['year', 365 * 24 * 60 * 60],
+      ['month', 30 * 24 * 60 * 60],
+      ['week', 7 * 24 * 60 * 60],
+      ['day', 24 * 60 * 60],
+      ['hour', 60 * 60],
+      ['minute', 60],
+    ];
+    const [unit, length] = units.find(([, length]) => seconds >= length) ?? [];
+    return unit && length
+      ? new Intl.RelativeTimeFormat('en').format(
+          -Math.floor(seconds / length),
+          unit,
+        )
+      : 'just now';
+  }
+
   export function ageFromNow(date: Date): string {
     const elapsedSeconds = timeSince(date) / 1e3;
     const elapsed = new TimeSpan(elapsedSeconds);

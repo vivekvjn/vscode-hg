@@ -143,6 +143,7 @@ suite('Reported issues', () => {
       };
       const annotation = { hash: '1', user: 'me', description: 'text' };
       const repository = {
+        untrackedGroup: { getResource: () => undefined },
         annotate: async () => {
           annotateCalls++;
           whileAnnotating();
