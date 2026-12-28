@@ -39,7 +39,7 @@ export class HgCommandServer {
     private config;
     private serverProcess: ChildProcess | undefined;
     private starting: boolean;
-    private encoding: string;
+    private encoding: BufferEncoding;
     private capabilities;
     private commandQueue: PipelineCommand[];
     private stopWhenQueueEmpty: boolean;
@@ -167,7 +167,7 @@ export class HgCommandServer {
                     encoding,
                 } = this.parseCapabilitiesAndEncoding(body);
                 this.capabilities = capabilities;
-                this.encoding = encoding;
+                this.encoding = encoding as BufferEncoding;
 
                 this.starting = false;
 
@@ -269,7 +269,7 @@ class ChannelProcessor extends EventEmitter<IExecutionResult> {
     private input: StreamReader;
 
     constructor(
-        private encoding: string,
+        private encoding: BufferEncoding,
         private lineInputHandler: (body: string, limit: number) => Promise<void>
     ) {
         super();
@@ -380,7 +380,7 @@ class StreamReader {
         return buffer.readUInt32BE(0);
     }
 
-    public async readString(length: number, encoding: string): Promise<string> {
+    public async readString(length: number, encoding: BufferEncoding): Promise<string> {
         const buffer = await this.readBuffer(length);
         return buffer.toString(encoding);
     }
@@ -428,7 +428,7 @@ const UINT8_SIZE = 1;
 
 async function serverSendCommand(
     server: ChildProcess,
-    encoding: string,
+    encoding: BufferEncoding,
     cmd: string,
     args: string[] = []
 ) {
@@ -441,7 +441,7 @@ async function serverSendCommand(
     const argsJoined = args.join("\0");
     const argsJoinedLength = argsJoined.length;
     const totalBufferSize = cmdLength + UINT32_SIZE + argsJoinedLength;
-    const buffer = new Buffer(totalBufferSize);
+    const buffer = Buffer.alloc(totalBufferSize);
     buffer.write(cmd + "\n", 0, cmdLength, encoding);
     buffer.writeUInt32BE(argsJoinedLength, cmdLength);
     buffer.write(
@@ -456,7 +456,7 @@ async function serverSendCommand(
 
 async function serverSendLineInput(
     server: ChildProcess,
-    encoding: string,
+    encoding: BufferEncoding,
     text: string
 ) {
     if (!server) {
@@ -466,7 +466,7 @@ async function serverSendLineInput(
     }
     const textLength = text.length + 1;
     const totalBufferSize = textLength + UINT32_SIZE;
-    const buffer = new Buffer(totalBufferSize);
+    const buffer = Buffer.alloc(totalBufferSize);
     buffer.writeUInt32BE(textLength, 0);
     buffer.write(`${text}\n`, UINT32_SIZE, textLength, "ascii");
     // logger.info(`hgserve:stdin:${text}\n`);

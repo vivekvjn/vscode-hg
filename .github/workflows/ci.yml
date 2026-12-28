@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version comes from "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run format:check
+      - run: pnpm run package --out hg.vsix
+      # To try a pull request, download this and run "Install from VSIX"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: hg.vsix
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install Mercurial (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mercurial xvfb
+      - name: Install Mercurial (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install hg -y --no-progress
+          "$env:ProgramFiles\Mercurial" >> $env:GITHUB_PATH
+      - run: hg --version
+      - run: pnpm install --frozen-lockfile
+      - name: Test with coverage
+        if: runner.os == 'Linux'
+        run: pnpm run coverage:headless
+      - name: Test
+        if: runner.os != 'Linux'
+        run: pnpm test
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: coverage
+          path: coverage
+
+  # Publishes the number behind the README badge to the "badges" branch
+  badge:
+    needs: [check, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: badge
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+          path: coverage
+      - name: Publish badge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir badge && cd badge
+          jq '.total.lines.pct | {
+            schemaVersion: 1,
+            label: "coverage",
+            message: "\(.)%",
+            color: (if . >= 80 then "brightgreen" elif . >= 60 then "yellow" elif . >= 40 then "orange" else "red" end)
+          }' ../coverage/coverage-summary.json > coverage.json
+          cat coverage.json
+          git init -q -b badges
+          git add coverage.json
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m 'chore: update coverage badge'
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges

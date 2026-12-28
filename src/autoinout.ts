@@ -36,7 +36,7 @@ const opAffectsInOut = (op: Operation): boolean =>
 
 export class AutoIncomingOutgoing {
     private disposables: Disposable[] = [];
-    private timer: NodeJS.Timer | undefined;
+    private timer: NodeJS.Timeout | undefined;
 
     constructor(private repository: Repository) {
         workspace.onDidChangeConfiguration(

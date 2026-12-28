@@ -11,9 +11,9 @@ import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as tmp from "tmp";
-import { Model } from "../../model";
-import { eventToPromise } from "../../util";
-import { Repository } from "../../repository";
+import { Model } from "../model";
+import { eventToPromise } from "../util";
+import { Repository } from "../repository";
 
 // Defines a Mocha test suite to group tests of similar kind together
 suite("hg", () => {
@@ -40,7 +40,7 @@ suite("hg", () => {
         cp.execSync("hg init", { cwd });
 
         // make sure hg is activated
-        const ext = extensions.getExtension("mrcrowl.hg");
+        const ext = extensions.getExtension("vivekvijayan.hg");
         hg = await ext?.activate();
         hg.tryOpenRepository(cwd);
 
@@ -55,7 +55,7 @@ suite("hg", () => {
 
     // Defines a Mocha unit test
     test("status works", async function () {
-        this.enableTimeouts(false);
+        this.timeout(0);
         fs.writeFileSync(file("text.txt"), "test", "utf8");
 
         const repoRoot = realpath(repository.root);

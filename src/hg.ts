@@ -206,7 +206,7 @@ export class HgFinder {
                     cp.exec(
                         "hg --version",
                         { encoding: "utf-8", env: { HGPLAIN: "" } },
-                        (err, stdout: Buffer) => {
+                        (err, stdout) => {
                             if (err) {
                                 return e("hg not found");
                             }
@@ -214,7 +214,7 @@ export class HgFinder {
                             return c({
                                 path,
                                 version: parseVersion(
-                                    stdout.toString("utf8").trim()
+                                    stdout.trim()
                                 ),
                             });
                         }
