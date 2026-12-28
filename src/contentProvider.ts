@@ -49,7 +49,8 @@ export class HgContentProvider {
       workspace.registerTextDocumentContentProvider('hg-original', this),
     );
 
-    setInterval(() => this.cleanup(), FIVE_MINUTES);
+    const timer = setInterval(() => this.cleanup(), FIVE_MINUTES);
+    this.disposables.push(new Disposable(() => clearInterval(timer)));
   }
 
   private onDidChangeRepository({ repository }: ModelChangeEvent): void {

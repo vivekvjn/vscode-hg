@@ -1259,7 +1259,6 @@ export class Repository implements IDisposable {
         this._onRunOperation.fire(operation);
 
         try {
-          await this.unlocked();
           const result = await runOperation();
 
           if (!isReadOnly(operation)) {
@@ -1285,31 +1284,6 @@ export class Repository implements IDisposable {
         }
       },
     );
-  }
-
-  private async unlocked<T>(): Promise<void> {
-    let attempt = 1;
-
-    const existsLocal = (path: string) =>
-      new Promise((resolve, reject) => {
-        fs.stat(path, (err) => {
-          if (err) {
-            if (err.code === 'ENOENT') {
-              return resolve(false);
-            }
-            reject(err);
-          }
-          return resolve(true);
-        });
-      });
-
-    while (
-      attempt <= 10 &&
-      (await existsLocal(path.join(this.repository.root, '.hg', 'index.lock')))
-    ) {
-      await timeout(Math.pow(attempt, 2) * 50);
-      attempt++;
-    }
   }
 
   private async updateRepositoryPaths() {
@@ -1459,9 +1433,11 @@ export class Repository implements IDisposable {
         : Promise.resolve(undefined),
     ]);
 
-    useBookmarks
-      ? (this._activeBookmark = <Bookmark>currentRef)
-      : (this._currentBranch = currentRef);
+    if (useBookmarks) {
+      this._activeBookmark = <Bookmark>currentRef;
+    } else {
+      this._currentBranch = currentRef;
+    }
 
     const groupInput: IGroupStatusesParams = {
       respositoryRoot: this.repository.root,
@@ -1534,6 +1510,7 @@ export class Repository implements IDisposable {
   }
 
   dispose(): void {
+    this.repository.hg.close(this.repository.root);
     this.disposables = dispose(this.disposables);
   }
 }

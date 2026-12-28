@@ -97,7 +97,7 @@ export namespace humanise {
         let startDate: Date = datePart(addSeconds(now, -elapsedSeconds));
         let yesterday: Date = addDays(today, -1);
 
-        if (startDate.getTime() == yesterday.getTime()) {
+        if (startDate.getTime() === yesterday.getTime()) {
           return 'yesterday';
         } else {
           let hours: string = pluraliseQuantity(
@@ -115,12 +115,12 @@ export namespace humanise {
         let yesterday: Date = addDays(today, -1);
         let wholeDays: number = Math.round(elapsed.totalDays);
 
-        if (startDate.getTime() == yesterday.getTime()) {
+        if (startDate.getTime() === yesterday.getTime()) {
           return 'yesterday';
         } else {
           let todayWeek: number = getWeek(today);
           let startWeek: number = getWeek(startDate);
-          if (todayWeek == startWeek) {
+          if (todayWeek === startWeek) {
             return `${Math.round(elapsed.totalDays)} days ago`;
           } else {
             return 'last week';
@@ -149,7 +149,7 @@ export namespace humanise {
     } else {
       // future
       //let totalDays: number = Math.floor(-elapsed.totalDays);
-      //if (totalDays == 1)
+      //if (totalDays === 1)
       //{
       //    return "tomorrow";
       //}
@@ -204,7 +204,7 @@ export namespace humanise {
     singularSuffix: string = '',
     singleQuantifier: string | null = null,
   ) {
-    return quantity == 1
+    return quantity === 1
       ? `${singleQuantifier || '1'} ${word}${singularSuffix}`
       : `${quantity} ${word}${pluralSuffix}`;
   }
