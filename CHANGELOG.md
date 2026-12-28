@@ -1,216 +1,249 @@
-# **v1.9.1**
+# Changelog
 
-## Bug Fix
+All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
--   Fix: annotations now correctly identify the repository in multi-repo workspaces [#210](https://github.com/mrcrowl/vscode-hg/issues/210)
+### [2.0.5](https://github.com/vivekvjn/vscode-hg/compare/v2.0.4...v2.0.5) (2022-05-26)
 
-# **v1.9.0**
+### [2.0.4](https://github.com/vivekvjn/vscode-hg/compare/v2.0.2...v2.0.4) (2020-09-09)
 
-## Bug Fix
 
--   Fix: broken gutter diff on Windows [#198](https://github.com/mrcrowl/vscode-hg/issues/198)
+### Bug Fixes
 
-# **v1.8.0-v1.8.1**
+* assign correct encoding type ([8d34695](https://github.com/vivekvjn/vscode-hg/commit/8d34695dcaac3eae7e9bef2a20dbdce03eaa2b37))
 
-## What's New
+### [2.0.3](https://github.com/vivekvjn/vscode-hg/compare/v2.0.2...v2.0.3) (2020-09-09)
 
--   Added support for `hg annotate` output [#117](https://github.com/mrcrowl/vscode-hg/issues/117). The `Line Annotation Enabled` setting will show output for `hg annotate` on the currently selected line(s). The `Toggle Annotations for This File` command shows `annotate` output for the whole file.
--   When files are renamed in VS Code, `hg mv` is run automatically [#139](https://github.com/mrcrowl/vscode-hg/issues/139)
+## [2.0.1]
 
-## Bug Fix
+### Bug fix
 
--   Fix: status icons not showing
--   Fix: open non-diff resources with vscode.open [#166](https://github.com/mrcrowl/vscode-hg/issues/166)
--   Fix: extension respects a user declining dialog asking whether they want to push a new branch
--   Fix: don't trigger refresh on temp file changes [#173](https://github.com/mrcrowl/vscode-hg/issues/173)
+- fix deprecated call to allocate Buffer()
 
-# **v1.7.1**
+## [2.0.0]
 
-## Bug fix
+### What's New
 
--   Fix: gutter indicators stopped working with Visual Studio Code 1.48 [#158](https://github.com/mrcrowl/vscode-hg/issues/158)
+- Upgraded VSCode Engine to 1.40.0
 
-# **v1.7.0**
+### Bug fix
 
-## What's New
+- fix: correctly open conflicted files, diff view on click [#35](https://github.com/mrcrowl/vscode-hg/issues/35)
 
--   Added support for purge (deleting untracked files) [#100](https://github.com/mrcrowl/vscode-hg/issues/100)
--   Added ability to revert a single change block [#68](https://github.com/mrcrowl/vscode-hg/issues/68)
--   Improved update command by displaying "draft heads" and "public tip" [#116](https://github.com/mrcrowl/vscode-hg/issues/116)
--   Added support for rebase [#113](https://github.com/mrcrowl/vscode-hg/issues/113)
+_Versions 1.4.0 to 1.9.1 are releases of the original extension, [mrcrowl/vscode-hg](https://github.com/mrcrowl/vscode-hg). Their changes are not in versions 2.0.0 to 2.0.5 of this fork, but are in every later version._
 
-## Bug fixes
+## [1.9.1]
 
--   Fix: ignore secret changes on push [#37](https://github.com/mrcrowl/vscode-hg/issues/37)
--   Fix: don't warn for multiple heads on push when using topic [#140](https://github.com/mrcrowl/vscode-hg/issues/140)
--   Fix: hg version in non-english installs is now displayed correctly
+### Bug Fix
 
-# **v1.6.0**
+- Fix: annotations now correctly identify the repository in multi-repo workspaces [#210](https://github.com/mrcrowl/vscode-hg/issues/210)
 
-## What's New
+## [1.9.0]
 
--   Added support for shelve/unshelve [#18](https://github.com/mrcrowl/vscode-hg/issues/18)
--   UI offers to install Mercurial when installation not found [#79](https://github.com/mrcrowl/vscode-hg/issues/79)
+### Bug Fix
 
-## Bug fixes
+- Fix: broken gutter diff on Windows [#198](https://github.com/mrcrowl/vscode-hg/issues/198)
 
--   Fix: paths contain accented characters are now properly supported [#60](https://github.com/mrcrowl/vscode-hg/issues/60)
--   Fix: hg clone command is available when no repo is open [#90](https://github.com/mrcrowl/vscode-hg/issues/90)
--   Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
--   Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
--   Polish: standard VS Code icons are now used instead of custom icons [#101](https://github.com/mrcrowl/vscode-hg/issues/101), [#102](https://github.com/mrcrowl/vscode-hg/issues/102)
+## [1.8.0-v1.8.1]
 
-## Credits: [@incidentist](https://github.com/incidentist) and [@hdpoliveira](https://github.com/hdpoliveira)
+### What's New
 
-# **v1.5.1**
+- Added support for `hg annotate` output [#117](https://github.com/mrcrowl/vscode-hg/issues/117). The `Line Annotation Enabled` setting will show output for `hg annotate` on the currently selected line(s). The `Toggle Annotations for This File` command shows `annotate` output for the whole file.
+- When files are renamed in VS Code, `hg mv` is run automatically [#139](https://github.com/mrcrowl/vscode-hg/issues/139)
 
-## Bug fixes (Thanks [@incidentist](https://github.com/incidentist) for these contributions)
+### Bug Fix
 
--   Fix for issue showing file history [#50](https://github.com/mrcrowl/vscode-hg/issues/50)
--   Fix trouble resolving merges [#32](https://github.com/mrcrowl/vscode-hg/issues/32)
--   Gutter indicators are now cleared after a commit (or another repository change) [#54](https://github.com/mrcrowl/vscode-hg/issues/32)
+- Fix: status icons not showing
+- Fix: open non-diff resources with vscode.open [#166](https://github.com/mrcrowl/vscode-hg/issues/166)
+- Fix: extension respects a user declining dialog asking whether they want to push a new branch
+- Fix: don't trigger refresh on temp file changes [#173](https://github.com/mrcrowl/vscode-hg/issues/173)
 
-# **v1.5.0**
+## [1.7.1]
 
-## What's New (Thanks [@incidentist](https://github.com/incidentist) for this contribution)
+### Bug fix
 
--   Amend commits are now supported [#30](https://github.com/mrcrowl/vscode-hg/issues/30)
+- Fix: gutter indicators stopped working with Visual Studio Code 1.48 [#158](https://github.com/mrcrowl/vscode-hg/issues/158)
 
-# **v1.4.0**
+## [1.7.0]
 
-## Bug fixes (HT [@incidentist](https://github.com/incidentist) for fixing these)
+### What's New
 
--   Prevent colors interferring with hg output [#39](https://github.com/mrcrowl/vscode-hg/issues/39)
--   Fix locale-related crash in hg 5.4 [#80](https://github.com/mrcrowl/vscode-hg/issues/80)
+- Added support for purge (deleting untracked files) [#100](https://github.com/mrcrowl/vscode-hg/issues/100)
+- Added ability to revert a single change block [#68](https://github.com/mrcrowl/vscode-hg/issues/68)
+- Improved update command by displaying "draft heads" and "public tip" [#116](https://github.com/mrcrowl/vscode-hg/issues/116)
+- Added support for rebase [#113](https://github.com/mrcrowl/vscode-hg/issues/113)
 
-# **v1.3.0**
+### Bug fixes
 
-## Bug fix
+- Fix: ignore secret changes on push [#37](https://github.com/mrcrowl/vscode-hg/issues/37)
+- Fix: don't warn for multiple heads on push when using topic [#140](https://github.com/mrcrowl/vscode-hg/issues/140)
+- Fix: hg version in non-english installs is now displayed correctly
 
--   Fixed bug caused by API change in vscode v1.31 [#65](https://github.com/mrcrowl/vscode-hg/issues/65)
+## [1.6.0]
 
-# **v1.2.2-3**
+### What's New
 
-## Bug fix
+- Added support for shelve/unshelve [#18](https://github.com/mrcrowl/vscode-hg/issues/18)
+- UI offers to install Mercurial when installation not found [#79](https://github.com/mrcrowl/vscode-hg/issues/79)
 
--   Fixed slow multi-file Hg operations (such as stage/add file)
+### Bug fixes
 
-## What's New
+- Fix: paths contain accented characters are now properly supported [#60](https://github.com/mrcrowl/vscode-hg/issues/60)
+- Fix: hg clone command is available when no repo is open [#90](https://github.com/mrcrowl/vscode-hg/issues/90)
+- Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
+- Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
+- Polish: standard VS Code icons are now used instead of custom icons [#101](https://github.com/mrcrowl/vscode-hg/issues/101), [#102](https://github.com/mrcrowl/vscode-hg/issues/102)
 
--   Added "multi-root ready" keyword, as requested by VS Code Team [#29](https://github.com/mrcrowl/vscode-hg/issues/29)
+### Credits: [@incidentist](https://github.com/incidentist) and [@hdpoliveira](https://github.com/hdpoliveira)
 
-# **v1.2.1**
+## [1.5.1]
 
-## Bug fix
+### Bug fixes (Thanks [@incidentist](https://github.com/incidentist) for these contributions)
 
--   Restored missing gutter indicators that were lost in v1.2.0 [#31](https://github.com/mrcrowl/vscode-hg/issues/31)
+- Fix for issue showing file history [#50](https://github.com/mrcrowl/vscode-hg/issues/50)
+- Fix trouble resolving merges [#32](https://github.com/mrcrowl/vscode-hg/issues/32)
+- Gutter indicators are now cleared after a commit (or another repository change) [#54](https://github.com/mrcrowl/vscode-hg/issues/32)
 
-# **v1.2.0**
+## [1.5.0]
 
-## What's New
+### What's New (Thanks [@incidentist](https://github.com/incidentist) for this contribution)
 
--   Support for multiple source control providers. Hg should now play nicely alongside Git and other source control providers [#29]((https://github.com/mrcrowl/vscode-hg/issues/29), [#26](https://github.com/mrcrowl/vscode-hg/issues/26), [#24](https://github.com/mrcrowl/vscode-hg/issues/24)
--   Support for multiple folder workspaces (insiders) [#29](https://github.com/mrcrowl/vscode-hg/issues/29)
+- Amend commits are now supported [#30](https://github.com/mrcrowl/vscode-hg/issues/30)
 
-## Bug fix
+## [1.4.0]
 
--   Fixed missing commands from window title area (open file/open changes)
+### Bug fixes (HT [@incidentist](https://github.com/incidentist) for fixing these)
 
-# **v1.1.7**
+- Prevent colors interferring with hg output [#39](https://github.com/mrcrowl/vscode-hg/issues/39)
+- Fix locale-related crash in hg 5.4 [#80](https://github.com/mrcrowl/vscode-hg/issues/80)
 
-## Bug fix
+## [1.3.0]
 
--   Fixed missing commands from command palette (due to extension authoring changes in vscode 1.16)
+### Bug fix
 
-# **v1.1.5**
+- Fixed bug caused by API change in vscode v1.31 [#65](https://github.com/mrcrowl/vscode-hg/issues/65)
 
-## Bug fixes
+## [1.2.2-3]
 
--   Changeset descriptions were being truncated at the first colon in "Hg: Log" and "Hg: View File History..." commands [#20](https://github.com/mrcrowl/vscode-hg/issues/20)
--   Fixed conflict with blackbox logging extension [thanks @ajansveld][#14](https://github.com/mrcrowl/vscode-hg/issues/14)
+### Bug fix
 
-# **v1.1.3**
+- Fixed slow multi-file Hg operations (such as stage/add file)
 
-## What's New
+### What's New
 
--   [Bookmarks](https://www.mercurial-scm.org/wiki/Bookmarks) support
+- Added "multi-root ready" keyword, as requested by VS Code Team [#29](https://github.com/mrcrowl/vscode-hg/issues/29)
 
-    -   You can now choose between named-branches or bookmarks.
-    -   Set `"hg.useBookmarks": true` for bookmarks.
-    -   New supporting commands:
-        -   Set Bookmark
-        -   Remove Bookmark
-    -   Also affects: update / push / pull / autoInOut
-    -   See [#10](https://github.com/mrcrowl/vscode-hg/issues/10) for complete details.
+## [1.2.1]
 
--   Auto update after pull: `hg.autoUpdate` [#15](https://github.com/mrcrowl/vscode-hg/issues/15)
-    -   On by default
+### Bug fix
+
+- Restored missing gutter indicators that were lost in v1.2.0 [#31](https://github.com/mrcrowl/vscode-hg/issues/31)
+
+## [1.2.0]
+
+### What's New
+
+- Support for multiple source control providers. Hg should now play nicely alongside Git and other source control providers [#29]((https://github.com/mrcrowl/vscode-hg/issues/29), [#26](https://github.com/mrcrowl/vscode-hg/issues/26), [#24](https://github.com/mrcrowl/vscode-hg/issues/24)
+- Support for multiple folder workspaces (insiders) [#29](https://github.com/mrcrowl/vscode-hg/issues/29)
+
+### Bug fix
+
+- Fixed missing commands from window title area (open file/open changes)
+
+## [1.1.7]
+
+### Bug fix
+
+- Fixed missing commands from command palette (due to extension authoring changes in vscode 1.16)
+
+## [1.1.5]
+
+### Bug fixes
+
+- Changeset descriptions were being truncated at the first colon in "Hg: Log" and "Hg: View File History..." commands [#20](https://github.com/mrcrowl/vscode-hg/issues/20)
+- Fixed conflict with blackbox logging extension [thanks @ajansveld][#14](https://github.com/mrcrowl/vscode-hg/issues/14)
+
+## [1.1.3]
+
+### What's New
+
+- [Bookmarks](https://www.mercurial-scm.org/wiki/Bookmarks) support
+
+  - You can now choose between named-branches or bookmarks.
+  - Set `"hg.useBookmarks": true` for bookmarks.
+  - New supporting commands:
+    - Set Bookmark
+    - Remove Bookmark
+  - Also affects: update / push / pull / autoInOut
+  - See [#10](https://github.com/mrcrowl/vscode-hg/issues/10) for complete details.
+
+- Auto update after pull: `hg.autoUpdate` [#15](https://github.com/mrcrowl/vscode-hg/issues/15)
+  - On by default
 
 Shoutout to [ajansveld](https://github.com/ajansveld) for the ideas and help with testing these new features.
 
-## Changes to settings
+### Changes to settings
 
--   The new `hg.autoUpdate` setting is on by default.
--   New setting `hg.pushPullScope` replaces `hg.pushPullBranch` (which is now deprecated) but remains for backwards compatibility. Using `hg.pushPullScope` affects both named-branches and bookmarks modes.
+- The new `hg.autoUpdate` setting is on by default.
+- New setting `hg.pushPullScope` replaces `hg.pushPullBranch` (which is now deprecated) but remains for backwards compatibility. Using `hg.pushPullScope` affects both named-branches and bookmarks modes.
 
-# **v1.0.7**
+## [1.0.7]
 
-## What's New
+### What's New
 
--   Faster commits. The outgoing/incoming check is now separate from the commit.
--   New setting `hg.pushPullBranch` controls which branch(es) will be pushed/pulled [#8](https://github.com/mrcrowl/vscode-hg/issues/8)
-    -   `all`: all branches (this is the default)
-    -   `current`: only the current branch
-    -   `default`: only the default branch
--   `hg.autoInOut` setting and status-bar display respects `hg.pushPullBranch`
--   Spinning icon while pushing/pulling.
+- Faster commits. The outgoing/incoming check is now separate from the commit.
+- New setting `hg.pushPullBranch` controls which branch(es) will be pushed/pulled [#8](https://github.com/mrcrowl/vscode-hg/issues/8)
+  - `all`: all branches (this is the default)
+  - `current`: only the current branch
+  - `default`: only the default branch
+- `hg.autoInOut` setting and status-bar display respects `hg.pushPullBranch`
+- Spinning icon while pushing/pulling.
 
-# **v1.0.5-6**
+## [1.0.5-6]
 
-## What's New
+### What's New
 
--   Improvements to commandMode `server` reliability.
--   Marketplace category change --> SCM Providers [PR #5]
+- Improvements to commandMode `server` reliability.
+- Marketplace category change --> SCM Providers [PR #5]
 
-# **v1.0.4**
+## [1.0.4]
 
-## What's New
+### What's New
 
--   If you have staged files when you rollback a commit, then all files from the rolled-back commit become staged too.
--   Attempt to fix issue with non-ascii commit messages encoding. [Issue #4](https://github.com/mrcrowl/vscode-hg/issues/4)
+- If you have staged files when you rollback a commit, then all files from the rolled-back commit become staged too.
+- Attempt to fix issue with non-ascii commit messages encoding. [Issue #4](https://github.com/mrcrowl/vscode-hg/issues/4)
 
-## Change to defaults
+### Change to defaults
 
--   Default HGENCODING is now utf-8, unless an existing environment variable exists.
+- Default HGENCODING is now utf-8, unless an existing environment variable exists.
 
-# **v1.0.3**
+## [1.0.3]
 
-## What's New
+### What's New
 
--   The context menu commands "Open Changes" and "Open File" now work with multiple selections in source control.
--   These commands are also available in each group-level context menu (e.g. Changes or Staged Changes).
+- The context menu commands "Open Changes" and "Open File" now work with multiple selections in source control.
+- These commands are also available in each group-level context menu (e.g. Changes or Staged Changes).
 
-## Change to defaults
+### Change to defaults
 
--   `cli` is now the default commandMode. Although `server` is faster, it occasionally causes hangs.
--   I will attempt to track down the cause of the hangs before reverting this change.
--   In the meantime, if you prefer `server`, you'll need to add a user-setting.
+- `cli` is now the default commandMode. Although `server` is faster, it occasionally causes hangs.
+- I will attempt to track down the cause of the hangs before reverting this change.
+- In the meantime, if you prefer `server`, you'll need to add a user-setting.
 
-## Bug Fixes
+### Bug Fixes
 
--   When using Undo/Rollback to undo a commit, the last commit message is properly restored.
+- When using Undo/Rollback to undo a commit, the last commit message is properly restored.
 
-# **v1.0.2**
+## [1.0.2]
 
-## What's New
+### What's New
 
--   A commit including missing files now prompts for these to be deleted before committing.
--   With `hg.autoInOut` enabled, the status is shown as a tick when there are no incoming/outgoing changesets.
--   With `hg.autoInOut` enabled, the status bar tooltip shows when the next check time will be.
--   Problems with push/pull operations now show an error indicator on the status bar.
+- A commit including missing files now prompts for these to be deleted before committing.
+- With `hg.autoInOut` enabled, the status is shown as a tick when there are no incoming/outgoing changesets.
+- With `hg.autoInOut` enabled, the status bar tooltip shows when the next check time will be.
+- Problems with push/pull operations now show an error indicator on the status bar.
 
-## Bug Fixes
+### Bug Fixes
 
--   Rollback/Undo now updates the count of outgoing commits immediately.
--   When you attempt to pull with no default path configured, the option to 'Open hgrc' now works from the error prompt.
--   With `hg.autoInOut` disabled, the incoming count is no longer shown after you commit.
+- Rollback/Undo now updates the count of outgoing commits immediately.
+- When you attempt to pull with no default path configured, the option to 'Open hgrc' now works from the error prompt.
+- With `hg.autoInOut` disabled, the incoming count is no longer shown after you commit.
