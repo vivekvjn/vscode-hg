@@ -1,6 +1,53 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## [2.1.0](https://github.com/vivekvjn/vscode-hg/compare/v2.0.5...v2.1.0) (2026-12-28)
+
+The first release since 2022. It adds everything from versions 1.4 to 1.9.1 of the [original extension](https://github.com/mrcrowl/vscode-hg), many new features, and fixes for long-standing problems, most of all on Windows.
+
+### Before you update
+
+- VS Code 1.125 or newer is required.
+- An `hg` process now stays running for each open repository, which makes most actions much faster. To go back to starting `hg` for every command, set `hg.commandMode` to `cli`.
+- On Windows, close a repository's folder in VS Code before you move or delete it, or use `cli`.
+
+### What's new
+
+- **File status** in the explorer and on editor tabs. Turn it off with `hg.decorations.enabled`.
+- **View all changes**, or a whole commit from the log, in one editor.
+- **Revert selected lines** from the menu of the diff editor, or a whole change from the editor's margin.
+- **Nested repositories and subrepositories** now work. Those listed in `.hgsub` open with their parent, unless you turn off `hg.detectSubrepos`.
+- **Abort a merge** with a command.
+- Mercurial's username is asked for if you haven't set one, instead of committing with a made-up one.
+- A push with nothing to push now says so.
+
+From the original extension:
+
+- **Amend** the last commit.
+- **Shelve** and unshelve changes.
+- **Rebase** the current branch.
+- **Purge** untracked files.
+- **Annotations** that show who last changed a line, for the current line (`hg.lineAnnotationEnabled`) or the whole file.
+- Files renamed in VS Code are renamed in Mercurial too.
+
+### Faster
+
+- Most commands no longer wait for `hg` to start.
+- Staging a file is immediate.
+- VS Code no longer waits for the extension while starting.
+
+### Fixed
+
+- Names and messages with accents and other non-English characters, especially on Windows.
+- Changed lines in the editor's margin not updating on Windows.
+- Discarding one file during a merge no longer discards the others.
+- Pushing a new branch could hang, or push without waiting for your answer.
+- Actions could be lost when several ran at once.
+- Committing right after saving could miss the change.
+- Mercurial is found where TortoiseHg and Homebrew install it on macOS.
+- Clones from Windows paths, or from addresses that end in a slash, get the right folder name.
+- Errors from **Push to...** and from bookmark changes are now shown.
 
 ### [2.0.5](https://github.com/vivekvjn/vscode-hg/compare/v2.0.4...v2.0.5) (2022-05-26)
 
