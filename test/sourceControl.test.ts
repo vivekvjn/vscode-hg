@@ -60,6 +60,14 @@ suite('Source control', () => {
     assert.strictEqual(repository.isClean, true);
   });
 
+  test('says how to commit, and where to', async () => {
+    const placeholder = () => repository.sourceControl.inputBox.placeholder;
+    assert.strictEqual(placeholder(), "Message ({0} to commit on 'default')");
+    run('branch', '-q', 'other');
+    await repository.status();
+    assert.strictEqual(placeholder(), "Message ({0} to commit on 'other')");
+  });
+
   suite('counting incoming and outgoing changes', () => {
     const window = vscode.window as any;
     const state = Object.getOwnPropertyDescriptor(window, 'state')!;

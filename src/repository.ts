@@ -584,6 +584,7 @@ export class Repository implements IDisposable, QuickDiffProvider {
       arguments: [this._sourceControl],
     };
     this._sourceControl.quickDiffProvider = this;
+    this.updateInputPlaceholder();
 
     const [groups, disposables] = createEmptyStatusGroups(this._sourceControl);
 
@@ -1597,7 +1598,21 @@ export class Repository implements IDisposable, QuickDiffProvider {
 
     this._groups = groupStatuses(groupInput);
     this._sourceControl.count = this.count;
+    this.updateInputPlaceholder();
     this._onDidChangeStatus.fire();
+  }
+
+  private updateInputPlaceholder(): void {
+    // VS Code replaces the {0} that is left with the keyboard shortcut
+    const name = this.headShortName;
+    this._sourceControl.inputBox.placeholder = name
+      ? localize(
+          'message placeholder with head',
+          "Message ({0} to commit on '{1}')",
+          '{0}',
+          name,
+        )
+      : localize('message placeholder', 'Message ({0} to commit)', '{0}');
   }
 
   get count(): number {
