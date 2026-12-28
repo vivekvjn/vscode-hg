@@ -819,6 +819,9 @@ export class CommandCenter {
     getCommitMessage: () => Promise<string | undefined>,
     opts: CommitOptions = {},
   ): Promise<boolean> {
+    // the file watcher may be off, or not have caught up
+    await repository.status();
+
     // validate no conflicts
     const numConflictResources = repository.conflictGroup.resources.length;
     if (numConflictResources > 0) {

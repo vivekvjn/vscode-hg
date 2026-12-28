@@ -81,4 +81,16 @@ suite('Reported issues', () => {
       'hg',
     ]);
   });
+
+  test('commits a change that has not been noticed yet', async () => {
+    const root = initRepo();
+    fs.writeFileSync(path.join(root, 'file'), 'one');
+    execFileSync('hg', ['commit', '-q', '-A', '-m', 'one'], { cwd: root });
+    const repository = await openRepository(root);
+    fs.writeFileSync(path.join(root, 'file'), 'two, longer');
+
+    repository.sourceControl.inputBox.value = 'second';
+    await commandCenter.commitWithInput(repository);
+    assert.strictEqual(await repository.getLastCommitMessage(), 'second');
+  });
 });
