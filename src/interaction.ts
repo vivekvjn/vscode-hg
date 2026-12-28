@@ -6,25 +6,32 @@
 
 import * as nls from 'vscode-nls';
 import * as path from 'path';
-import { window, QuickPickItem, workspace, Uri } from 'vscode';
-import { ChildProcess } from 'child_process';
-import { Model } from './model';
+import {
+  commands,
+  window,
+  QuickPickItem,
+  workspace,
+  Uri,
+  MessageOptions,
+  Disposable,
+} from 'vscode';
 import {
   HgRollbackDetails,
   Path,
   Ref,
   RefType,
   Commit,
-  HgError,
+  Shelve,
   LogEntryOptions,
   CommitDetails,
   IFileStatus,
   Bookmark,
+  HgErrorCodes,
 } from './hg';
 import { humanise } from './humanise';
 import * as os from 'os';
 import typedConfig from './config';
-import { Repository, Resource, Status, LogEntriesOptions } from './repository';
+import { Repository, LogEntriesOptions } from './repository';
 const localize = nls.loadMessageBundle();
 
 const USE_CHANGED = 'Use changed version';
@@ -36,7 +43,9 @@ const SHORT_HASH_LENGTH = 12;
 const BULLET = '\u2022';
 const NBSP = '\u00a0';
 
-const NOOP = function () {};
+const NOOP = function () {
+  // do nothing.
+};
 
 export const enum BranchExistsAction {
   None,
@@ -50,6 +59,7 @@ export const enum PushCreatesNewHeadAction {
 export const enum WarnScenario {
   Merge,
   Update,
+  Rebase,
 }
 export const enum DefaultRepoNotConfiguredAction {
   None,
@@ -61,15 +71,46 @@ export const enum CommitSources {
   Repo,
 }
 
+export async function warnAboutMissingHg(): Promise<void> {
+  const config = workspace.getConfiguration('hg');
+  const shouldIgnore = config.get<boolean>('ignoreMissingHgWarning') === true;
+
+  if (shouldIgnore) {
+    return;
+  }
+
+  const download = localize('downloadMercurial', 'Download Mercurial');
+  const neverShowAgain = localize('neverShowAgain', "Don't Show Again");
+  const choice = await window.showWarningMessage(
+    localize(
+      'notfound',
+      "Mercurial was not found. Install it or configure it using the 'hg.path' setting.",
+    ),
+    download,
+    neverShowAgain,
+  );
+
+  if (choice === download) {
+    commands.executeCommand(
+      'vscode.open',
+      Uri.parse('https://www.mercurial-scm.org/'),
+    );
+  } else if (choice === neverShowAgain) {
+    await config.update('ignoreMissingHgWarning', true, true);
+  }
+}
+
 export namespace interaction {
-  export function statusCloning(clonePromise: Promise<any>) {
+  export function statusCloning(clonePromise: Promise<any>): Disposable {
     return window.setStatusBarMessage(
       localize('cloning', 'Cloning hg repository...'),
       clonePromise,
     );
   }
 
-  export function informHgNotSupported(this: void) {
+  export function informHgNotSupported(
+    this: void,
+  ): Thenable<string | undefined> {
     return window.showInformationMessage(
       localize(
         'disabled',
@@ -78,7 +119,9 @@ export namespace interaction {
     );
   }
 
-  export function informNoChangesToCommit(this: void) {
+  export function informNoChangesToCommit(
+    this: void,
+  ): Thenable<string | undefined> {
     return window.showInformationMessage(
       localize('no changes', 'There are no changes to commit.'),
     );
@@ -86,7 +129,6 @@ export namespace interaction {
 
   export async function checkThenWarnOutstandingMerge(
     repository: Repository,
-    scenario: WarnScenario,
   ): Promise<boolean> {
     const { repoStatus } = repository;
     if (repoStatus && repoStatus.isMerge) {
@@ -106,7 +148,7 @@ export namespace interaction {
     scenario: WarnScenario,
   ): Promise<boolean> {
     if (!repository.isClean) {
-      let nextStep: string = '';
+      const nextStep = '';
       if (scenario === WarnScenario.Merge) {
         const discardAllChanges = localize(
           'command.cleanAll',
@@ -132,7 +174,9 @@ export namespace interaction {
     return false;
   }
 
-  export function warnNonDistinctHeads(nonDistinctHeads: string[]) {
+  export function warnNonDistinctHeads(
+    nonDistinctHeads: string[],
+  ): Thenable<string | undefined> {
     const nonDistinctHeadShortHashes = nonDistinctHeads
       .map((h) => h.slice(0, SHORT_HASH_LENGTH))
       .join(', ');
@@ -146,7 +190,7 @@ export namespace interaction {
     );
   }
 
-  export function warnNoActiveBookmark() {
+  export function warnNoActiveBookmark(): Thenable<string | undefined> {
     return window.showWarningMessage(
       localize(
         'no active bookmark',
@@ -155,7 +199,9 @@ export namespace interaction {
     );
   }
 
-  export function warnBranchMultipleHeads(branchWithMultipleHeads: string) {
+  export function warnBranchMultipleHeads(
+    branchWithMultipleHeads: string,
+  ): Thenable<string | undefined> {
     return window.showWarningMessage(
       localize(
         'multi head branch',
@@ -165,7 +211,9 @@ export namespace interaction {
     );
   }
 
-  export function warnMergeOnlyOneHead(branch?: string) {
+  export function warnMergeOnlyOneHead(
+    branch?: string,
+  ): Thenable<string | undefined> {
     if (typedConfig.useBookmarks) {
       return window.showWarningMessage(
         localize(
@@ -221,7 +269,7 @@ export namespace interaction {
 
   export function warnMultipleBranchMultipleHeads(
     branchesWithMultipleHeads: string[],
-  ) {
+  ): Thenable<string | undefined> {
     return window.showWarningMessage(
       localize(
         'multi head branches',
@@ -249,7 +297,9 @@ export namespace interaction {
     return DefaultRepoNotConfiguredAction.None;
   }
 
-  export function warnNoPaths(push: boolean) {
+  export function warnNoPaths(
+    push: boolean,
+  ): Promise<DefaultRepoNotConfiguredAction> {
     if (push) {
       return warnDefaultRepositoryNotConfigured(
         localize(
@@ -267,30 +317,73 @@ export namespace interaction {
     }
   }
 
-  export function warnResolveConflicts(this: void) {
+  export function warnResolveConflicts(
+    this: void,
+  ): Thenable<string | undefined> {
     return window.showWarningMessage(
       localize('conflicts', 'Resolve conflicts before committing.'),
     );
   }
 
-  export function warnNoRollback(this: void) {
+  export function warnNoRollback(this: void): Thenable<string | undefined> {
     return window.showWarningMessage(
       localize('no rollback', 'Nothing to rollback to.'),
     );
   }
 
   export async function errorPromptOpenLog(err: any): Promise<boolean> {
+    const options: MessageOptions = {
+      modal: true,
+    };
+
     let message: string;
+    let type: 'error' | 'warning' = 'error';
+
+    const openOutputChannelChoice = localize('open hg log', 'Open Hg Log');
 
     switch (err.hgErrorCode) {
-      case 'DirtyWorkingDirectory':
+      case HgErrorCodes.DirtyWorkingDirectory:
         message = localize(
           'clean repo',
           'Please clean your repository working directory before updating.',
         );
         break;
+      case HgErrorCodes.NothingToRebase:
+        message = localize('nothing to rebase', 'Nothing to rebase.');
+        type = 'warning';
+        options.modal = false;
+        break;
+      case HgErrorCodes.NoRebaseInProgress:
+        message = localize('no rebase in progress', 'No rebase in progress.');
+        type = 'warning';
+        options.modal = false;
+        break;
+      case HgErrorCodes.ShelveConflict:
+        // TODO: Show "Abort" button
+        message = localize(
+          'shelve merge conflicts',
+          'There were merge conflicts while unshelving.',
+        );
+        type = 'warning';
+        options.modal = false;
+        break;
+      case HgErrorCodes.UnshelveInProgress:
+        message = localize(
+          'unshelve in progress',
+          'There is already an unshelve operation in progress.',
+        );
+        options.modal = false;
+        break;
+      case HgErrorCodes.ExtensionMissing:
+        message = localize(
+          'extension missing',
+          'Extension missing: {0}',
+          err.stderr,
+        );
+        options.modal = false;
+        break;
 
-      default:
+      default: {
         const hint = (err.stderr || err.message || String(err))
           .replace(/^abort: /im, '')
           .replace(/^> husky.*$/im, '')
@@ -302,6 +395,7 @@ export namespace interaction {
           : localize('hg error', 'Hg error');
 
         break;
+      }
     }
 
     if (!message) {
@@ -309,15 +403,23 @@ export namespace interaction {
       return false;
     }
 
-    const openOutputChannelChoice = localize('open hg log', 'Open Hg Log');
-    const choice = await window.showErrorMessage(
-      message,
-      openOutputChannelChoice,
-    );
+    const choice =
+      type === 'error'
+        ? await window.showErrorMessage(
+            message,
+            options,
+            openOutputChannelChoice,
+          )
+        : await window.showWarningMessage(
+            message,
+            options,
+            openOutputChannelChoice,
+          );
+
     return choice === openOutputChannelChoice;
   }
 
-  export async function promptOpenClonedRepo(this: void) {
+  export async function promptOpenClonedRepo(this: void): Promise<boolean> {
     const open = localize('openrepo', 'Open Repository');
     const result = await window.showInformationMessage(
       localize('proposeopen', 'Would you like to open the cloned repository?'),
@@ -352,6 +454,37 @@ export namespace interaction {
     });
 
     return bookmark;
+  }
+
+  export async function inputShelveName(): Promise<string | undefined> {
+    return await window.showInputBox({
+      prompt: localize('shelve name', 'Optionally provide a shelve name.'),
+      ignoreFocusOut: true,
+    });
+  }
+
+  export async function pickShelve(
+    shelves: Shelve[],
+  ): Promise<Shelve | undefined> {
+    if (shelves.length === 0) {
+      window.showInformationMessage(
+        localize('no shelves', 'There are no shelves in the repository.'),
+      );
+      return;
+    }
+
+    const placeHolder = localize(
+      'pick shelve to apply',
+      'Pick a shelve to apply',
+    );
+    const picks = shelves.map((shelve) => ({
+      label: `${shelve.name}`,
+      description: '',
+      details: '',
+      shelve,
+    }));
+    const result = await window.showQuickPick(picks, { placeHolder });
+    return result && result.shelve;
   }
 
   export async function warnNotUsingBookmarks(): Promise<boolean> {
@@ -414,42 +547,39 @@ export namespace interaction {
     return choice && choice.commit;
   }
 
-  export async function pickUpdateRevision(
+  export async function pickRevision(
     refs: Ref[],
-    unclean: boolean = false,
-  ): Promise<UpdateRefItem | undefined> {
+    placeHolder: string,
+  ): Promise<Ref | undefined> {
     const useBookmarks = typedConfig.useBookmarks;
 
     const branches = !useBookmarks
       ? refs
           .filter((ref) => ref.type === RefType.Branch)
-          .map((ref) => new UpdateRefItem(ref))
+          .map((ref) => new RevisionItem(ref))
       : [];
 
     const bookmarks = useBookmarks
       ? refs
           .filter((ref) => ref.type === RefType.Bookmark)
-          .map((ref) => new UpdateBookmarkItem(ref))
+          .map((ref) => new BookmarkItem(ref))
       : [];
 
     const tags = !useBookmarks
       ? refs
           .filter((ref) => ref.type === RefType.Tag)
-          .map((ref) => new UpdateTagItem(ref))
+          .map((ref) => new TaggedRevisionItem(ref))
       : [];
 
-    const picks = [...branches, ...bookmarks, ...tags];
-    const revType = useBookmarks ? 'bookmark' : 'branch/tag';
+    const commits = refs
+      .filter((ref) => ref.type === RefType.Commit)
+      .map((ref) => new SingleCommitItem(ref));
 
-    const placeHolder = `Select a ${revType} to update to: ${
-      unclean
-        ? '(only showing local bookmarks while working directory unclean)'
-        : ''
-    }`;
-    const choice = await window.showQuickPick<UpdateRefItem>(picks, {
+    const picks = [...branches, ...bookmarks, ...tags, ...commits];
+    const choice = await window.showQuickPick<RevisionItem>(picks, {
       placeHolder,
     });
-    return choice;
+    return choice?.ref;
   }
 
   function describeLogEntrySource(kind: CommitSources): string {
@@ -473,7 +603,7 @@ export namespace interaction {
 
   function asLabelItem(
     label: string,
-    description: string = '',
+    description = '',
     action: RunnableAction = NOOP,
   ): RunnableQuickPickItem {
     return new LiteralRunnableQuickPickItem(label, description, action);
@@ -495,7 +625,7 @@ export namespace interaction {
   export async function presentLogSourcesMenu(
     commands: LogMenuAPI,
     useBookmarks: boolean,
-  ) {
+  ): Promise<void> {
     const repoName = commands.getRepoName();
     const branchName = commands.getBranchName();
     const source = await interaction.pickLogSource(repoName, branchName);
@@ -520,7 +650,7 @@ export namespace interaction {
     useBookmarks: boolean,
     commands: LogMenuAPI,
     back?: RunnableQuickPickItem,
-  ) {
+  ): Promise<void> {
     const entries = await commands.getLogEntries(logOptions);
     let result = await pickCommitAsShowCommitDetailsRunnable(
       source,
@@ -618,7 +748,7 @@ export namespace interaction {
 
   export async function presentCommitDetails(
     details: CommitDetails,
-    back: RunnableQuickPickItem,
+    back: RunnableQuickPickItem | undefined,
     commands: LogMenuAPI,
   ): Promise<RunnableQuickPickItem | undefined> {
     const placeHolder = describeCommitOneLine(details);
@@ -631,10 +761,12 @@ export namespace interaction {
     const backToSelfRunnable = () =>
       presentCommitDetails(details, back, commands);
     const items = [
-      back,
       asLabelItem('Files', undefined, backToSelfRunnable),
       ...filePickItems,
     ];
+    if (back) {
+      items.unshift(back);
+    }
 
     const choice = await window.showQuickPick<RunnableQuickPickItem>(items, {
       matchOnDescription: true,
@@ -649,8 +781,8 @@ export namespace interaction {
     repoName: string,
     branchName: string | undefined,
   ): Promise<LogSourcePickItem | undefined> {
-    const branchLabel: string = '$(git-branch)'; //localize('branch', 'branch');
-    const repoLabel: string = `$(repo)`; // ${localize('repo', 'repo')}`;
+    const branchLabel = '$(git-branch)'; //localize('branch', 'branch');
+    const repoLabel = `$(repo)`; // ${localize('repo', 'repo')}`;
     const branch: LogSourcePickItem = {
       description: branchLabel,
       label: branchName || '???',
@@ -697,12 +829,14 @@ export namespace interaction {
     return;
   }
 
-  export function warnUnresolvedFiles(unresolvedCount: number) {
+  export function warnUnresolvedFiles(
+    unresolvedCount: number,
+  ): Thenable<string | undefined> {
     const fileOrFiles =
       unresolvedCount === 1
         ? localize('file', 'file')
         : localize('files', 'files');
-    window.showWarningMessage(
+    return window.showWarningMessage(
       localize(
         'unresolved files',
         'Merge leaves {0} {1} unresolved.',
@@ -716,7 +850,7 @@ export namespace interaction {
     revision,
     kind,
     commitDetails: _,
-  }: HgRollbackDetails) {
+  }: HgRollbackDetails): Promise<boolean> {
     // prompt
     const rollback = 'Rollback';
     const message = localize(
@@ -736,7 +870,7 @@ export namespace interaction {
   export async function inputCommitMessage(
     message: string,
     defaultMessage?: string,
-  ) {
+  ): Promise<string | undefined> {
     if (message) {
       return message;
     }
@@ -788,7 +922,7 @@ export namespace interaction {
     addedFilenames: string[],
   ): Promise<boolean> {
     let message: string;
-    let addedMessage: string = '';
+    let addedMessage = '';
     if (addedFilenames.length > 0) {
       if (addedFilenames.length === 1) {
         addedMessage = localize(
@@ -832,6 +966,52 @@ export namespace interaction {
     return choice === discard;
   }
 
+  export async function confirmDeleteUntrackedAndIgnored(
+    this: void,
+  ): Promise<boolean> {
+    const message = localize(
+      'confirm delete all untracked and ignored',
+      'Are you sure you want to delete ALL untracked and ignored files?\nThis is IRREVERSIBLE!',
+    );
+    const deleteOption = localize('delete all', 'Delete All');
+    const choice = await window.showWarningMessage(
+      message,
+      { modal: true },
+      deleteOption,
+    );
+    return choice === deleteOption;
+  }
+
+  export async function confirmDeleteFiles(
+    fileNames: string[],
+  ): Promise<boolean> {
+    let message: string;
+
+    if (fileNames.length === 1) {
+      message = localize(
+        'confirm delete',
+        "Are you sure you want to delete '{0}'?\nThis is IRREVERSIBLE!",
+        path.basename(fileNames[0]),
+      );
+    } else {
+      const fileList = humanise.formatFilesAsBulletedList(fileNames);
+      message = localize(
+        'confirm delete multiple',
+        'Are you sure you want to delete {0} files?\n\n{1}\n\nThis is IRREVERSIBLE!',
+        fileNames.length,
+        fileList,
+      );
+    }
+
+    const deleteOption = localize('delete', 'Delete');
+    const choice = await window.showWarningMessage(
+      message,
+      { modal: true },
+      deleteOption,
+    );
+    return choice === deleteOption;
+  }
+
   export async function confirmDeleteMissingFilesForCommit(
     filenames: string[],
   ): Promise<boolean> {
@@ -861,10 +1041,7 @@ export namespace interaction {
     return choice === deleteOption;
   }
 
-  export async function handleChoices(
-    stdout: string,
-    limit: number,
-  ): Promise<string> {
+  export async function handleChoices(stdout: string): Promise<string> {
     /* other [merge rev] changed letters.txt which local [working copy] deleted
     use (c)hanged version, leave (d)eleted, or leave (u)nresolved*/
     const [options, prompt, ..._] = stdout.split('\n').reverse();
@@ -900,14 +1077,16 @@ export namespace interaction {
     }
   }
 
-  export function errorUntrackedFilesDiffer(filenames: string[]) {
+  export function errorUntrackedFilesDiffer(
+    filenames: string[],
+  ): Thenable<string | undefined> {
     const fileList = humanise.formatFilesAsBulletedList(filenames);
     const message = localize(
       'untracked files differ',
       'Merge failed!\n\nUntracked files in your working directory would be overwritten by files of the same name from the merge revision:\n\n{0}\n\nEither track these files, move them, or delete them before merging.',
       fileList,
     );
-    window.showErrorMessage(message, { modal: true });
+    return window.showErrorMessage(message, { modal: true });
   }
 }
 
@@ -942,7 +1121,9 @@ class CommitItem implements RunnableQuickPickItem {
   get description() {
     return this.commit.message;
   }
-  run() {}
+  run() {
+    // do nothing.
+  }
 }
 
 class LogEntryItem extends CommitItem {
@@ -957,7 +1138,7 @@ class LogEntryItem extends CommitItem {
     return humanise.ageFromNow(this.commit.date);
   }
   get description() {
-    let scope: string = '';
+    let scope = '';
     if (this.useBookmarks) {
       if (this.commit.bookmarks.length) {
         scope = '\u2014 $(bookmark) ' + this.commit.bookmarks.join(', ');
@@ -978,12 +1159,9 @@ class LogEntryItem extends CommitItem {
   }
 }
 
-class UpdateRefItem implements QuickPickItem {
+class RevisionItem implements QuickPickItem {
   protected get shortCommit(): string {
     return (this.ref.commit || '').substr(0, SHORT_HASH_LENGTH);
-  }
-  protected get treeish(): string | undefined {
-    return this.ref.name;
   }
   protected get icon(): string {
     return '';
@@ -995,20 +1173,10 @@ class UpdateRefItem implements QuickPickItem {
     return this.shortCommit;
   }
 
-  constructor(protected ref: Ref) {}
-
-  async run(repository: Repository): Promise<void> {
-    const ref = this.treeish;
-
-    if (!ref) {
-      return;
-    }
-
-    await repository.update(ref);
-  }
+  constructor(public ref: Ref) {}
 }
 
-class UpdateTagItem extends UpdateRefItem {
+class TaggedRevisionItem extends RevisionItem {
   protected get icon(): string {
     return '$(tag) ';
   }
@@ -1017,9 +1185,15 @@ class UpdateTagItem extends UpdateRefItem {
   }
 }
 
-class UpdateBookmarkItem extends UpdateRefItem {
+class BookmarkItem extends RevisionItem {
   protected get icon(): string {
     return '$(bookmark) ';
+  }
+}
+
+class SingleCommitItem extends RevisionItem {
+  protected get icon(): string {
+    return '$(git-commit) ';
   }
 }
 

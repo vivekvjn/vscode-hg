@@ -29,6 +29,93 @@ All notable changes to this project will be documented in this file. See [standa
 
 - fix: correctly open conflicted files, diff view on click [#35](https://github.com/mrcrowl/vscode-hg/issues/35)
 
+_Versions 1.4.0 to 1.9.1 are releases of the original extension, [mrcrowl/vscode-hg](https://github.com/mrcrowl/vscode-hg). Their changes are not in versions 2.0.0 to 2.0.5 of this fork, but are in every later version._
+
+## [1.9.1]
+
+### Bug Fix
+
+- Fix: annotations now correctly identify the repository in multi-repo workspaces [#210](https://github.com/mrcrowl/vscode-hg/issues/210)
+
+## [1.9.0]
+
+### Bug Fix
+
+- Fix: broken gutter diff on Windows [#198](https://github.com/mrcrowl/vscode-hg/issues/198)
+
+## [1.8.0-v1.8.1]
+
+### What's New
+
+- Added support for `hg annotate` output [#117](https://github.com/mrcrowl/vscode-hg/issues/117). The `Line Annotation Enabled` setting will show output for `hg annotate` on the currently selected line(s). The `Toggle Annotations for This File` command shows `annotate` output for the whole file.
+- When files are renamed in VS Code, `hg mv` is run automatically [#139](https://github.com/mrcrowl/vscode-hg/issues/139)
+
+### Bug Fix
+
+- Fix: status icons not showing
+- Fix: open non-diff resources with vscode.open [#166](https://github.com/mrcrowl/vscode-hg/issues/166)
+- Fix: extension respects a user declining dialog asking whether they want to push a new branch
+- Fix: don't trigger refresh on temp file changes [#173](https://github.com/mrcrowl/vscode-hg/issues/173)
+
+## [1.7.1]
+
+### Bug fix
+
+- Fix: gutter indicators stopped working with Visual Studio Code 1.48 [#158](https://github.com/mrcrowl/vscode-hg/issues/158)
+
+## [1.7.0]
+
+### What's New
+
+- Added support for purge (deleting untracked files) [#100](https://github.com/mrcrowl/vscode-hg/issues/100)
+- Added ability to revert a single change block [#68](https://github.com/mrcrowl/vscode-hg/issues/68)
+- Improved update command by displaying "draft heads" and "public tip" [#116](https://github.com/mrcrowl/vscode-hg/issues/116)
+- Added support for rebase [#113](https://github.com/mrcrowl/vscode-hg/issues/113)
+
+### Bug fixes
+
+- Fix: ignore secret changes on push [#37](https://github.com/mrcrowl/vscode-hg/issues/37)
+- Fix: don't warn for multiple heads on push when using topic [#140](https://github.com/mrcrowl/vscode-hg/issues/140)
+- Fix: hg version in non-english installs is now displayed correctly
+
+## [1.6.0]
+
+### What's New
+
+- Added support for shelve/unshelve [#18](https://github.com/mrcrowl/vscode-hg/issues/18)
+- UI offers to install Mercurial when installation not found [#79](https://github.com/mrcrowl/vscode-hg/issues/79)
+
+### Bug fixes
+
+- Fix: paths contain accented characters are now properly supported [#60](https://github.com/mrcrowl/vscode-hg/issues/60)
+- Fix: hg clone command is available when no repo is open [#90](https://github.com/mrcrowl/vscode-hg/issues/90)
+- Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
+- Fix: don't prompt for repository when multiple repos open in workspace [#67](https://github.com/mrcrowl/vscode-hg/issues/67)
+- Polish: standard VS Code icons are now used instead of custom icons [#101](https://github.com/mrcrowl/vscode-hg/issues/101), [#102](https://github.com/mrcrowl/vscode-hg/issues/102)
+
+### Credits: [@incidentist](https://github.com/incidentist) and [@hdpoliveira](https://github.com/hdpoliveira)
+
+## [1.5.1]
+
+### Bug fixes (Thanks [@incidentist](https://github.com/incidentist) for these contributions)
+
+- Fix for issue showing file history [#50](https://github.com/mrcrowl/vscode-hg/issues/50)
+- Fix trouble resolving merges [#32](https://github.com/mrcrowl/vscode-hg/issues/32)
+- Gutter indicators are now cleared after a commit (or another repository change) [#54](https://github.com/mrcrowl/vscode-hg/issues/32)
+
+## [1.5.0]
+
+### What's New (Thanks [@incidentist](https://github.com/incidentist) for this contribution)
+
+- Amend commits are now supported [#30](https://github.com/mrcrowl/vscode-hg/issues/30)
+
+## [1.4.0]
+
+### Bug fixes (HT [@incidentist](https://github.com/incidentist) for fixing these)
+
+- Prevent colors interferring with hg output [#39](https://github.com/mrcrowl/vscode-hg/issues/39)
+- Fix locale-related crash in hg 5.4 [#80](https://github.com/mrcrowl/vscode-hg/issues/80)
+
 ## [1.3.0]
 
 ### Bug fix

@@ -38,15 +38,12 @@ export class HgCommandServer {
     private logger: Logger,
     private onUnexpectedExit: () => void,
   ) {
-    this.channelProcessor = new ChannelProcessor(
-      encoding,
-      async (body, limit) => {
-        const response = await interaction.handleChoices(body, limit);
-        if (this.running) {
-          await serverSendLineInput(serverProcess, encoding, response);
-        }
-      },
-    );
+    this.channelProcessor = new ChannelProcessor(encoding, async (body) => {
+      const response = await interaction.handleChoices(body);
+      if (this.running) {
+        await serverSendLineInput(serverProcess, encoding, response);
+      }
+    });
     this.channelProcessor.event((result) => {
       this.commandQueue.shift()?.resolve(result);
       if (this.stopWhenQueueEmpty && this.commandQueue.length === 0) {
@@ -81,7 +78,8 @@ export class HgCommandServer {
         env: {
           HGENCODING: 'UTF-8', // allow user's env to overwrite this
           ...process.env,
-          LC_ALL: 'en_US',
+          HGPLAIN: '',
+          LC_ALL: 'en_US.UTF-8',
           LANG: 'en_US.UTF-8',
         },
       },

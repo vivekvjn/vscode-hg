@@ -6,81 +6,30 @@
 
 import {
   Uri,
-  Command,
   EventEmitter,
   Event,
-  SourceControlResourceState,
-  SourceControlResourceDecorations,
   Disposable,
   window,
   workspace,
-  commands,
-  ProgressLocation,
   SourceControlResourceGroup,
   SourceControl,
   WorkspaceFoldersChangeEvent,
   TextEditor,
   QuickPickItem,
 } from 'vscode';
-import {
-  Hg,
-  Repository as BaseRepository,
-  Ref,
-  Path,
-  PushOptions,
-  PullOptions,
-  Commit,
-  HgErrorCodes,
-  HgError,
-  IFileStatus,
-  HgRollbackDetails,
-  IRepoStatus,
-  IMergeResult,
-  LogEntryOptions,
-  LogEntryRepositoryOptions,
-  CommitDetails,
-  Revision,
-  SyncOptions,
-  Bookmark,
-} from './hg';
+import { Hg, HgErrorCodes } from './hg';
 import {
   anyEvent,
-  eventToPromise,
   filterEvent,
-  mapEvent,
-  EmptyDisposable,
-  combinedDisposable,
   dispose,
-  groupBy,
-  partition,
-  delay,
+  eventToPromise,
   isSameOrInside,
 } from './util';
-import { memoize, throttle, debounce, sequentialize } from './decorators';
+import { memoize, debounce, sequentialize } from './decorators';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as nls from 'vscode-nls';
-import {
-  groupStatuses,
-  IStatusGroups,
-  IGroupStatusesParams,
-  createEmptyStatusGroups,
-  ResourceGroup,
-  MergeGroup,
-  ConflictGroup,
-  StagingGroup,
-  WorkingDirectoryGroup,
-  UntrackedGroup,
-  ResourceGroupId,
-} from './resourceGroups';
-import {
-  interaction,
-  PushCreatesNewHeadAction,
-  DefaultRepoNotConfiguredAction,
-} from './interaction';
-import { AutoInOutStatuses, AutoInOutState } from './autoinout';
 import typedConfig from './config';
-import { PushPullScopeOptions } from './config';
 import { Repository, RepositoryState } from './repository';
 
 const localize = nls.loadMessageBundle();
@@ -102,8 +51,6 @@ class RepositoryPick implements QuickPickItem {
   constructor(public readonly repository: Repository) {}
 }
 
-const exists = (path: string) => new Promise((c) => fs.exists(path, c));
-
 export interface ModelChangeEvent {
   repository: Repository;
   uri: Uri;
@@ -117,6 +64,8 @@ export interface OriginalResourceChangeEvent {
 interface OpenRepository extends Disposable {
   repository: Repository;
 }
+
+type State = 'uninitialized' | 'initialized';
 
 export class Model implements Disposable {
   private _onDidOpenRepository = new EventEmitter<Repository>();
@@ -144,6 +93,31 @@ export class Model implements Disposable {
   private possibleHgRepositoryPaths = new Set<string>();
 
   private enabled = false;
+
+  private _onDidChangeState = new EventEmitter<State>();
+  readonly onDidChangeState = this._onDidChangeState.event;
+
+  private _state: State = 'uninitialized';
+  get state(): State {
+    return this._state;
+  }
+
+  setState(state: State): void {
+    this._state = state;
+    this._onDidChangeState.fire(state);
+  }
+
+  @memoize
+  get isInitialized(): Promise<void> {
+    if (this._state === 'initialized') {
+      return Promise.resolve();
+    }
+
+    return eventToPromise(
+      filterEvent(this.onDidChangeState, (s) => s === 'initialized'),
+    ) as Promise<any>;
+  }
+
   private configurationChangeDisposable: Disposable;
   private disposables: Disposable[] = [];
 
@@ -154,6 +128,7 @@ export class Model implements Disposable {
       this,
     );
 
+    this.setState('uninitialized');
     if (this.enabled) {
       this.enable();
     }
@@ -181,17 +156,12 @@ export class Model implements Disposable {
       this,
       this.disposables,
     );
-    this.onDidChangeWorkspaceFolders({
-      added: workspace.workspaceFolders || [],
-      removed: [],
-    });
 
     window.onDidChangeVisibleTextEditors(
       this.onDidChangeVisibleTextEditors,
       this,
       this.disposables,
     );
-    this.onDidChangeVisibleTextEditors(window.visibleTextEditors);
 
     const fsWatcher = workspace.createFileSystemWatcher('**');
     this.disposables.push(fsWatcher);
@@ -214,8 +184,18 @@ export class Model implements Disposable {
       this.disposables,
     );
 
-    this.scanWorkspaceFolders();
-    // this.status();
+    this.doInitialScan().finally(() => this.setState('initialized'));
+  }
+
+  private async doInitialScan(): Promise<void> {
+    await Promise.all([
+      this.onDidChangeWorkspaceFolders({
+        added: workspace.workspaceFolders || [],
+        removed: [],
+      }),
+      this.onDidChangeVisibleTextEditors(window.visibleTextEditors),
+      this.scanWorkspaceFolders(),
+    ]);
   }
 
   private disable(): void {
@@ -433,7 +413,12 @@ export class Model implements Disposable {
       const resourcePath = hint.fsPath;
 
       for (const liveRepository of this.openRepositories) {
-        if (isSameOrInside(liveRepository.repository.root, resourcePath)) {
+        const relativePath = path.relative(
+          liveRepository.repository.root,
+          resourcePath,
+        );
+
+        if (!/^\.\./.test(relativePath)) {
           return liveRepository;
         }
       }

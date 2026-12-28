@@ -84,7 +84,7 @@ suite('Smaller fixes', () => {
     await repository.commit('fix: a: b');
 
     const [entry] = await repository.getLogEntries();
-    assert.strictEqual(entry.author, 'Team: Someone');
+    assert.strictEqual(entry.author, 'Team: Someone <test@example.com>');
     assert.strictEqual(entry.branch, 'default');
     assert.strictEqual(entry.message, 'fix: a: b');
   });
@@ -128,6 +128,22 @@ suite('Smaller fixes', () => {
     } finally {
       window.showQuickPick = original;
     }
+  });
+
+  test('compares a file in the root commit with nothing', async () => {
+    const root = initRepo();
+    fs.writeFileSync(path.join(root, 'file'), 'one');
+    execFileSync('hg', ['commit', '-q', '-A', '-m', 'root'], { cwd: root });
+    const repository = await openRepository(root);
+    const commit = await repository.getCommitDetails('0');
+    assert.strictEqual(commit.parent1, undefined);
+
+    const { diffToParent } = commandCenter.createLogMenuAPI(repository);
+    await diffToParent(commit.files[0], commit);
+    const { input } = vscode.window.tabGroups.activeTabGroup.activeTab!;
+    assert.ok(input instanceof vscode.TabInputTextDiff, 'no diff opened');
+    assert.strictEqual(JSON.parse(input.original.query).ref, 'null');
+    assert.strictEqual(JSON.parse(input.modified.query).ref, commit.hash);
   });
 
   test('detects a repository without needing hg', () => {

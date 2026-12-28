@@ -4,11 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { HgContentProvider } from '../contentProvider';
 import { Hg } from '../hg';
 import { findHg } from '../main';
-import { Model, ModelChangeEvent } from '../model';
+import { Model } from '../model';
 import { Repository } from '../repository';
+import { toHgUri } from '../uri';
 
 suite('Regressions', () => {
   let hg: Hg;
@@ -159,30 +159,28 @@ suite('Regressions', () => {
     assert.strictEqual(run(root, 'status'), 'M b\n');
   });
 
-  suite('content provider', () => {
+  suite('file system provider', () => {
+    let model: Model;
     let repository: Repository;
-    let changes: vscode.EventEmitter<ModelChangeEvent>;
-    let provider: HgContentProvider;
 
     setup(async () => {
       commit('file', 'one');
       commit('file', 'two, longer');
-      repository = await openRepository();
-      changes = new vscode.EventEmitter<ModelChangeEvent>();
-      provider = new HgContentProvider({
-        onDidChangeRepository: changes.event,
-        onDidChangeOriginalResource: new vscode.EventEmitter().event,
-        getRepository: () => repository,
-      } as unknown as Model);
-      disposables.push(changes, provider);
+      const extension = vscode.extensions.getExtension('vivekvijayan.hg');
+      model = await extension!.activate();
+      await model.tryOpenRepository(root);
+      repository = model.getRepository(uri('file'))!;
+      assert.ok(repository, 'repository not opened');
+      disposables.push((model as any).getOpenRepository(repository));
+      await repository.status();
     });
 
-    const contentAt = (query: string) =>
-      provider.provideTextDocumentContent(
-        uri('file').with({ scheme: 'hg', query }),
-      );
+    const contentAt = async (ref: string) =>
+      Buffer.from(
+        await vscode.workspace.fs.readFile(toHgUri(uri('file'), ref)),
+      ).toString();
 
-    test('reads a file at a plain revision', async () => {
+    test('reads a file at a revision', async () => {
       const hash = run(root, 'log', '-r', '0', '-T', '{node}');
       assert.strictEqual(await contentAt(hash), 'one');
       assert.strictEqual(await contentAt('.'), 'two, longer');
@@ -194,21 +192,49 @@ suite('Regressions', () => {
 
     test('refreshes the original after the repository changes', async () => {
       const original = repository.provideOriginalResource(uri('file'))!;
-      assert.strictEqual(
-        await provider.provideTextDocumentContent(original),
-        'two, longer',
-      );
+      const document = await vscode.workspace.openTextDocument(original);
+      assert.strictEqual(document.getText(), 'two, longer');
 
-      const changed = new Promise<vscode.Uri>((resolve) =>
-        disposables.push(provider.onDidChange(resolve)),
+      const changed = new Promise<void>((resolve) =>
+        disposables.push(
+          vscode.workspace.onDidChangeTextDocument((e) => {
+            if (e.document === document) {
+              resolve();
+            }
+          }),
+        ),
       );
       // the refresh waits for focus, which a test window may not have
       if (!vscode.window.state.focused) {
         await vscode.commands.executeCommand('workbench.action.focusWindow');
       }
-      changes.fire({ repository, uri: uri('.hg/dirstate') });
-      assert.strictEqual((await changed).toString(), original.toString());
+      commit('file', 'three, longer still');
+      (model as any)._onDidChangeRepository.fire({
+        repository,
+        uri: uri('.hg/dirstate'),
+      });
+      await changed;
+      assert.strictEqual(document.getText(), 'three, longer still');
     });
+  });
+
+  test('records a rename made in the editor', async () => {
+    commit('a', 'one');
+    const repository = await openRepository();
+    const other = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hg-'));
+    tempDirs.push(other);
+    fs.renameSync(path.join(root, 'a'), path.join(root, 'b'));
+    await (repository as any).onFileRename({
+      files: [
+        {
+          oldUri: vscode.Uri.file(path.join(other, 'x')),
+          newUri: vscode.Uri.file(path.join(other, 'y')),
+        },
+        { oldUri: uri('untracked'), newUri: uri('still-untracked') },
+        { oldUri: uri('a'), newUri: uri('b') },
+      ],
+    });
+    assert.strictEqual(run(root, 'status', '-C'), 'A b\n  a\nR a\n');
   });
 
   test('stages every file when calls overlap', async () => {

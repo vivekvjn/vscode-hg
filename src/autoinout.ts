@@ -6,10 +6,9 @@
 
 import { workspace, Disposable } from 'vscode';
 import { HgErrorCodes, HgError } from './hg';
-import { Model } from './model';
 import { throttle } from './decorators';
 import typedConfig from './config';
-import { Repository, Operation, Operations } from './repository';
+import { Repository, Operation } from './repository';
 
 export const enum AutoInOutStatuses {
   Disabled,
@@ -24,14 +23,16 @@ export interface AutoInOutState {
 }
 
 const STARTUP_DELAY = 3 * 1000; /* three seconds */
-const OPS_AFFECTING_IN_OUT =
-  Operation.Commit |
-  Operation.Rollback |
-  Operation.Update |
-  Operation.Push |
-  Operation.Pull;
+const OPS_AFFECTING_IN_OUT = [
+  Operation.Commit,
+  Operation.Rollback,
+  Operation.Update,
+  Operation.Push,
+  Operation.Pull,
+];
+
 const opAffectsInOut = (op: Operation): boolean =>
-  (OPS_AFFECTING_IN_OUT & op) > 0;
+  OPS_AFFECTING_IN_OUT.includes(op);
 
 export class AutoIncomingOutgoing {
   private disposables: Disposable[] = [];
@@ -102,21 +103,23 @@ export class AutoIncomingOutgoing {
 
     const pushPullBranchName = this.repository.pushPullBranchName;
     switch (op) {
-      case Operation.Push:
+      case Operation.Push: {
         const path = this.repository.lastPushPath;
         if (!path || path === 'default' || path === 'default-push') {
           const delta = -this.repository.syncCounts.outgoing;
           this.repository.countOutgoingAfterDelay(delta);
         }
         break;
+      }
 
-      case Operation.Pull:
+      case Operation.Pull: {
         const delta = -this.repository.syncCounts.incoming;
         this.repository.countIncomingAfterDelay(delta);
         break;
+      }
 
       case Operation.Commit:
-      case Operation.Rollback:
+      case Operation.Rollback: {
         const currentBranch = this.repository.currentBranch;
         const affectsInOut =
           pushPullBranchName === undefined || // all branches
@@ -127,8 +130,9 @@ export class AutoIncomingOutgoing {
           this.repository.countOutgoingAfterDelay(delta);
         }
         break;
+      }
 
-      case Operation.Update:
+      case Operation.Update: {
         if (pushPullBranchName && pushPullBranchName !== 'default') {
           // i.e. "current" setting
           const incoming = -this.repository.syncCounts.incoming;
@@ -138,6 +142,8 @@ export class AutoIncomingOutgoing {
             outgoing,
           });
         }
+        break;
+      }
 
       default:
       // no-op

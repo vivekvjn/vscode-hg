@@ -10,31 +10,26 @@ import {
   Disposable,
   window,
   workspace,
-  QuickPickItem,
   OutputChannel,
   Range,
   WorkspaceEdit,
   Position,
   SourceControlResourceState,
-  SourceControl,
   SourceControlResourceGroup,
   TextDocumentShowOptions,
   ViewColumn,
+  TextEditor,
 } from 'vscode';
 import {
-  Ref,
   RefType,
+  ShelveOptions,
   Hg,
   Commit,
   HgError,
   HgErrorCodes,
-  PushOptions,
-  IMergeResult,
-  LogEntryOptions,
   IFileStatus,
   CommitDetails,
   Revision,
-  SyncOptions,
   Bookmark,
 } from './hg';
 import { Model } from './model';
@@ -47,6 +42,7 @@ import {
   LogEntriesOptions,
   Repository,
 } from './repository';
+import { FileAnnotationController } from './annotations';
 import * as path from 'path';
 import * as os from 'os';
 import {
@@ -55,8 +51,6 @@ import {
   MergeGroup,
   UntrackedGroup,
   ConflictGroup,
-  ResourceGroup,
-  ResourceGroupId,
   isResourceGroup,
 } from './resourceGroups';
 import {
@@ -64,17 +58,15 @@ import {
   BranchExistsAction,
   WarnScenario,
   CommitSources,
-  DescribedBackAction,
   DefaultRepoNotConfiguredAction,
   LogMenuAPI,
 } from './interaction';
 import { humanise } from './humanise';
-import * as vscode from 'vscode';
-import * as fs from 'fs';
 import { partition } from './util';
 import * as nls from 'vscode-nls';
 import typedConfig from './config';
 import { toHgUri } from './uri';
+import { LineChange, applyLineChanges } from './diff';
 
 const localize = nls.loadMessageBundle();
 
@@ -105,15 +97,14 @@ function command(commandId: string, options: CommandOptions = {}): Function {
 export class CommandCenter {
   private model: Model;
   private disposables: Disposable[];
+  private fileAnnotationsController: FileAnnotationController;
 
   constructor(
     private hg: Hg,
-    model: Model | undefined,
+    model: Model,
     private outputChannel: OutputChannel,
   ) {
-    if (model) {
-      this.model = model;
-    }
+    this.model = model;
 
     this.disposables = Commands.map(({ commandId, key, method, options }) => {
       const command = this.createCommand(commandId, key, method, options);
@@ -124,6 +115,8 @@ export class CommandCenter {
       return commands.registerCommand(commandId, command);
       // }
     });
+    this.fileAnnotationsController = new FileAnnotationController(hg, model);
+    this.disposables.push(this.fileAnnotationsController);
   }
 
   @command('hg.refresh', { repository: true })
@@ -133,28 +126,7 @@ export class CommandCenter {
 
   @command('hg.openResource')
   async openResource(resource: Resource): Promise<void> {
-    const repository = this.model.getRepository(resource.resourceUri);
-
-    if (!repository) {
-      return;
-    }
-
-    const config = workspace.getConfiguration('hg', Uri.file(repository.root));
-    const openDiffOnClick = true; //config.get<boolean>('openDiffOnClick');
-
-    if (openDiffOnClick) {
-      if (
-        resource.mergeStatus === MergeStatus.UNRESOLVED &&
-        resource.status !== Status.MISSING &&
-        resource.status !== Status.DELETED
-      ) {
-        return await this.openFile(resource);
-      }
-
-      await this._openResource(resource, undefined, true, false);
-    } else {
-      await this.openFile(resource);
-    }
+    await this._openResource(resource, undefined, true, false);
   }
 
   private async _openResource(
@@ -163,14 +135,8 @@ export class CommandCenter {
     preserveFocus?: boolean,
     preserveSelection?: boolean,
   ): Promise<void> {
-    let left: Uri | undefined;
-    let right: Uri | undefined;
-
-    if (resource.status !== Status.DELETED) {
-      left = this.getLeftResource(resource);
-    }
-
-    right = this.getRightResource(resource);
+    const left = this.getLeftResource(resource);
+    const right = this.getRightResource(resource);
     const title = this.getTitle(resource);
 
     if (!right) {
@@ -198,7 +164,7 @@ export class CommandCenter {
     }
 
     if (!left) {
-      await commands.executeCommand<void>('vscode.open', right, opts, title);
+      await commands.executeCommand('vscode.open', right, opts, title);
     } else {
       await commands.executeCommand<void>(
         'vscode.diff',
@@ -237,12 +203,12 @@ export class CommandCenter {
       resource.status !== Status.MISSING &&
       resource.status !== Status.DELETED
     ) {
-      return resource.resourceUri.with({ scheme: 'hg', query: 'p2()' });
+      return toHgUri(resource.resourceUri, 'p2()');
     }
 
     switch (resource.status) {
       case Status.DELETED:
-        return resource.resourceUri.with({ scheme: 'hg', query: '.' });
+        return toHgUri(resource.resourceUri, '.');
 
       case Status.ADDED:
       case Status.IGNORED:
@@ -282,7 +248,7 @@ export class CommandCenter {
     return '';
   }
 
-  @command('hg.clone', { repository: true })
+  @command('hg.clone')
   async clone(): Promise<void> {
     const url = await interaction.inputRepoUrl();
     if (!url) {
@@ -297,14 +263,10 @@ export class CommandCenter {
     const clonePromise = this.hg.clone(url, parentPath);
     interaction.statusCloning(clonePromise);
 
-    try {
-      const repositoryPath = await clonePromise;
-      const openClonedRepo = await interaction.promptOpenClonedRepo();
-      if (openClonedRepo) {
-        commands.executeCommand('vscode.openFolder', Uri.file(repositoryPath));
-      }
-    } catch (err) {
-      throw err;
+    const repositoryPath = await clonePromise;
+    const openClonedRepo = await interaction.promptOpenClonedRepo();
+    if (openClonedRepo) {
+      commands.executeCommand('vscode.openFolder', Uri.file(repositoryPath));
     }
   }
 
@@ -377,7 +339,6 @@ export class CommandCenter {
       // a resource group proxy object?
       const [resourceGroup] = resources;
       if (isResourceGroup(resourceGroup)) {
-        const groupId = resourceGroup.id;
         const resources = resourceGroup.resourceStates as Resource[];
         return this.openFile(...resources);
       }
@@ -387,30 +348,65 @@ export class CommandCenter {
   }
 
   @command('hg.openFile')
-  async openFile(...resources: Resource[]): Promise<void> {
-    if (!resources) {
+  async openFile(
+    arg?: Resource | Uri,
+    ...resourceStates: SourceControlResourceState[]
+  ): Promise<void> {
+    const preserveFocus = arg instanceof Resource;
+
+    let uris: Uri[] | undefined;
+
+    if (arg instanceof Uri) {
+      uris = [arg];
+    } else {
+      let resource = arg;
+
+      if (!(resource instanceof Resource)) {
+        // can happen when called from a keybinding
+        resource = this.getSCMResource();
+      }
+
+      if (resource) {
+        uris = ([resource, ...resourceStates] as Resource[]).map(
+          (r) => r.resourceUri,
+        );
+      } else if (window.activeTextEditor) {
+        uris = [window.activeTextEditor.document.uri];
+      }
+    }
+
+    if (!uris) {
       return;
     }
 
-    const uris = resources.map((res) => res.resourceUri);
-    const preview = uris.length === 1;
     const activeTextEditor = window.activeTextEditor;
 
     for (const uri of uris) {
       const opts: TextDocumentShowOptions = {
-        preserveFocus: true,
-        preview,
+        preserveFocus,
+        preview: false,
         viewColumn: ViewColumn.Active,
       };
+
+      let document;
+      try {
+        document = await workspace.openTextDocument(uri);
+      } catch (error) {
+        await commands.executeCommand<void>('vscode.open', uri, opts);
+        continue;
+      }
 
       // Check if active text editor has same path as other editor. we cannot compare via
       // URI.toString() here because the schemas can be different. Instead we just go by path.
       if (activeTextEditor && activeTextEditor.document.uri.path === uri.path) {
+        // preserve not only selection but also visible range
         opts.selection = activeTextEditor.selection;
+        const previousVisibleRanges = activeTextEditor.visibleRanges;
+        const editor = await window.showTextDocument(document, opts);
+        editor.revealRange(previousVisibleRanges[0]);
+      } else {
+        await window.showTextDocument(document, opts);
       }
-
-      const document = await workspace.openTextDocument(uri);
-      await window.showTextDocument(document, opts);
     }
   }
 
@@ -424,14 +420,13 @@ export class CommandCenter {
       // a resource group proxy object?
       const [resourceGroup] = resources;
       if (isResourceGroup(resourceGroup)) {
-        const groupId = resourceGroup.id;
         const resources = resourceGroup.resourceStates as Resource[];
         return this.openChange(...resources);
       }
     }
 
     const preview = resources.length === 1 ? undefined : false;
-    for (let resource of resources) {
+    for (const resource of resources) {
       await this._openResource(resource, preview, true, false);
     }
   }
@@ -551,6 +546,64 @@ export class CommandCenter {
     await repository.stage();
   }
 
+  @command('hg.revertChange')
+  async revertChange(
+    uri: Uri,
+    changes: LineChange[],
+    index: number,
+  ): Promise<void> {
+    const textEditor = window.visibleTextEditors.filter(
+      (e) => e.document.uri.toString() === uri.toString(),
+    )[0];
+
+    if (!textEditor) {
+      return;
+    }
+
+    await this._revertChanges(textEditor, [
+      ...changes.slice(0, index),
+      ...changes.slice(index + 1),
+    ]);
+  }
+
+  private async _revertChanges(
+    textEditor: TextEditor,
+    changes: LineChange[],
+  ): Promise<void> {
+    const modifiedDocument = textEditor.document;
+    const modifiedUri = modifiedDocument.uri;
+
+    if (modifiedUri.scheme !== 'file') {
+      return;
+    }
+
+    const originalUri = toHgUri(modifiedUri, '.');
+    const originalDocument = await workspace.openTextDocument(originalUri);
+    const selectionsBeforeRevert = textEditor.selections;
+    const visibleRangesBeforeRevert = textEditor.visibleRanges;
+    const result = applyLineChanges(
+      originalDocument,
+      modifiedDocument,
+      changes,
+    );
+
+    const edit = new WorkspaceEdit();
+    edit.replace(
+      modifiedUri,
+      new Range(
+        new Position(0, 0),
+        modifiedDocument.lineAt(modifiedDocument.lineCount - 1).range.end,
+      ),
+      result,
+    );
+    workspace.applyEdit(edit);
+
+    await modifiedDocument.save();
+
+    textEditor.selections = selectionsBeforeRevert;
+    textEditor.revealRange(visibleRangesBeforeRevert[0]);
+  }
+
   @command('hg.markResolved')
   async markResolved(
     ...resourceStates: SourceControlResourceState[]
@@ -571,7 +624,7 @@ export class CommandCenter {
     }
 
     const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
+    await this.runByRepository(resources, async (repository, _uris) =>
       repository.resolve(resources, { mark: true }),
     );
   }
@@ -596,7 +649,7 @@ export class CommandCenter {
     }
 
     const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
+    await this.runByRepository(resources, async (repository, _uris) =>
       repository.resolve(resources),
     );
   }
@@ -620,7 +673,7 @@ export class CommandCenter {
       return;
     }
     const resources = scmResources.map((r) => r.resourceUri);
-    await this.runByRepository(resources, async (repository, uris) =>
+    await this.runByRepository(resources, async (repository, _uris) =>
       repository.unresolve(resources),
     );
   }
@@ -712,10 +765,59 @@ export class CommandCenter {
     }
   }
 
+  @command('hg.purgeFiles', { repository: true })
+  async purgeFiles(repository: Repository): Promise<void> {
+    return this._purge(repository.untrackedGroup.resources);
+  }
+
+  @command('hg.purgeAll', { repository: true })
+  async purgeAll(repository: Repository): Promise<void> {
+    if (await interaction.confirmDeleteUntrackedAndIgnored()) {
+      return await repository.purgeAll();
+    }
+  }
+
+  @command('hg.purge')
+  async purge(...resourceStates: SourceControlResourceState[]): Promise<void> {
+    if (resourceStates.length === 0) {
+      const resource = this.getSCMResource();
+
+      if (!resource) {
+        return;
+      }
+
+      resourceStates = [resource];
+    }
+
+    const scmResources = resourceStates.filter(
+      (s) => s instanceof Resource && s.resourceGroup instanceof UntrackedGroup,
+    ) as Resource[];
+    return this._purge(scmResources);
+  }
+
+  private async _purge(scmResources: Resource[]): Promise<void> {
+    if (!scmResources.length) {
+      return;
+    }
+
+    const fileNames = scmResources.map((r) =>
+      path.basename(r.resourceUri.fsPath),
+    );
+    const confirmed = await interaction.confirmDeleteFiles(fileNames);
+    if (!confirmed) {
+      return;
+    }
+
+    const resources = scmResources.map((r) => r.resourceUri);
+    await this.runByRepository(resources, async (repository, uris) =>
+      repository.purge(...uris),
+    );
+  }
+
   private async smartCommit(
     repository: Repository,
     getCommitMessage: () => Promise<string | undefined>,
-    opts?: CommitOptions,
+    opts: CommitOptions = {},
   ): Promise<boolean> {
     // validate no conflicts
     const numConflictResources = repository.conflictGroup.resources.length;
@@ -728,21 +830,17 @@ export class CommandCenter {
       repository.repoStatus && repository.repoStatus.isMerge;
     if (isMergeCommit) {
       // merge-commit
-      opts = { scope: CommitScope.ALL };
+      opts.scope = CommitScope.ALL;
     } else {
       // validate non-merge commit
       const numWorkingResources =
         repository.workingDirectoryGroup.resources.length;
       const numStagingResources = repository.stagingGroup.resources.length;
-      if (!opts || opts.scope === undefined) {
+      if (opts.scope === undefined) {
         if (numStagingResources > 0) {
-          opts = {
-            scope: CommitScope.STAGED_CHANGES,
-          };
+          opts.scope = CommitScope.STAGED_CHANGES;
         } else {
-          opts = {
-            scope: CommitScope.CHANGES,
-          };
+          opts.scope = CommitScope.CHANGES;
         }
       }
 
@@ -768,12 +866,9 @@ export class CommandCenter {
 
       if (
         (numWorkingResources === 0 && numStagingResources === 0) || // no changes
-        (opts &&
-          opts.scope === CommitScope.STAGED_CHANGES &&
+        (opts.scope === CommitScope.STAGED_CHANGES &&
           numStagingResources === 0) || // no staged changes
-        (opts &&
-          opts.scope === CommitScope.CHANGES &&
-          numWorkingResources === 0) // no working directory changes
+        (opts.scope === CommitScope.CHANGES && numWorkingResources === 0) // no working directory changes
       ) {
         interaction.informNoChangesToCommit();
         return false;
@@ -797,9 +892,45 @@ export class CommandCenter {
     opts?: CommitOptions,
   ): Promise<void> {
     const message = repository.sourceControl.inputBox.value;
+    const getCommitMessage = async () => {
+      let _message: string | undefined = message;
+
+      if (!_message) {
+        let value: string | undefined = undefined;
+
+        if (opts && opts.amend) {
+          value = await repository.getLastCommitMessage();
+        }
+
+        const branchName = repository.headShortName;
+        let placeHolder: string;
+
+        if (branchName) {
+          placeHolder = localize(
+            'commitMessageWithHeadLabel2',
+            "Message (commit on '{0}')",
+            branchName,
+          );
+        } else {
+          placeHolder = localize('commit message', 'Commit message');
+        }
+
+        _message = await window.showInputBox({
+          value: value,
+          placeHolder: placeHolder,
+          prompt: localize(
+            'provide commit message',
+            'Please provide a commit message',
+          ),
+          ignoreFocusOut: true,
+        });
+      }
+
+      return _message;
+    };
     const didCommit = await this.smartCommit(
       repository,
-      () => interaction.inputCommitMessage(message),
+      getCommitMessage,
       opts,
     );
 
@@ -811,6 +942,11 @@ export class CommandCenter {
   @command('hg.commit', { repository: true })
   async commit(repository: Repository): Promise<void> {
     await this.commitWithAnyInput(repository);
+  }
+
+  @command('hg.commitAmend', { repository: true })
+  async commitAmend(repository: Repository): Promise<void> {
+    await this.commitWithAnyInput(repository, { amend: true });
   }
 
   @command('hg.commitWithInput', { repository: true })
@@ -832,10 +968,26 @@ export class CommandCenter {
     });
   }
 
+  @command('hg.commitStagedAmend', { repository: true })
+  async commitStagedAmend(repository: Repository): Promise<void> {
+    await this.commitWithAnyInput(repository, {
+      scope: CommitScope.STAGED_CHANGES,
+      amend: true,
+    });
+  }
+
   @command('hg.commitAll', { repository: true })
   async commitAll(repository: Repository): Promise<void> {
     await this.commitWithAnyInput(repository, {
       scope: CommitScope.ALL_WITH_ADD_REMOVE,
+    });
+  }
+
+  @command('hg.commitAllAmend', { repository: true })
+  async commitAllAmend(repository: Repository): Promise<void> {
+    await this.commitWithAnyInput(repository, {
+      scope: CommitScope.ALL_WITH_ADD_REMOVE,
+      amend: true,
     });
   }
 
@@ -866,62 +1018,64 @@ export class CommandCenter {
     }
   }
 
+  private async checkThenWarnOutstandingMergeOrUnclean(
+    repository: Repository,
+    scenario: WarnScenario,
+  ): Promise<boolean> {
+    if (
+      (await interaction.checkThenWarnOutstandingMerge(repository)) ||
+      (await interaction.checkThenWarnUnclean(repository, scenario))
+    ) {
+      this.focusScm();
+      return true;
+    }
+    return false;
+  }
+
   @command('hg.update', { repository: true })
   async update(repository: Repository): Promise<void> {
-    let refs: Ref[];
-    let unclean = false;
+    const useBookmarks = typedConfig.useBookmarks;
 
-    if (typedConfig.useBookmarks) {
-      // bookmarks
-      const bookmarkRefs = (await repository.getRefs()) as Bookmark[];
-      const { isClean, repoStatus } = repository;
-      unclean = !isClean || (repoStatus && repoStatus.isMerge) || false;
-      if (unclean) {
-        // unclean: only allow bookmarks already on the parents
-        const parents = await repository.getParents();
-        refs = bookmarkRefs.filter((b) =>
-          parents.some((p) => p.hash.startsWith(b.commit!)),
-        );
-        if (refs.length === 0) {
-          // no current bookmarks, so fall back to warnings
-          const warned = await interaction.checkThenWarnOutstandingMerge(
-            repository,
-            WarnScenario.Update,
-          );
-          if (!warned) {
-            await interaction.checkThenWarnUnclean(
-              repository,
-              WarnScenario.Update,
-            );
-          }
-          return;
-        }
-      } else {
-        // clean: allow all bookmarks
-        refs = bookmarkRefs;
-      }
-    } else {
-      // branches/tags
-      if (
-        (await interaction.checkThenWarnOutstandingMerge(
-          repository,
-          WarnScenario.Update,
-        )) ||
-        (await interaction.checkThenWarnUnclean(
-          repository,
-          WarnScenario.Update,
-        ))
-      ) {
-        this.focusScm();
-        return;
-      }
-      refs = await repository.getRefs();
+    if (
+      !useBookmarks &&
+      (await this.checkThenWarnOutstandingMergeOrUnclean(
+        repository,
+        WarnScenario.Update,
+      ))
+    ) {
+      return;
     }
 
-    const choice = await interaction.pickUpdateRevision(refs, unclean);
+    const { isClean, repoStatus } = repository;
+    const uncleanBookmarks =
+      useBookmarks && (!isClean || (repoStatus && repoStatus.isMerge));
 
+    const refs = await repository.getUpdateCandidates(
+      useBookmarks,
+      uncleanBookmarks,
+    );
+
+    if (uncleanBookmarks && refs.length === 0) {
+      this.checkThenWarnOutstandingMergeOrUnclean(
+        repository,
+        WarnScenario.Update,
+      );
+      return;
+    }
+
+    const placeHolder = `Select a ${
+      useBookmarks ? 'bookmark' : 'branch/tag'
+    } to update to: ${
+      uncleanBookmarks
+        ? '(only showing local bookmarks while working directory unclean)'
+        : ''
+    }`;
+    const choice = await interaction.pickRevision(refs, placeHolder);
     if (choice) {
-      await choice.run(repository);
+      const ref = choice.type === RefType.Commit ? choice.commit : choice.name;
+      if (ref) {
+        await repository.update(ref);
+      }
     }
   }
 
@@ -970,15 +1124,13 @@ export class CommandCenter {
   }
 
   @command('hg.mergeWithLocal', { repository: true })
-  async mergeWithLocal(repository: Repository) {
+  async mergeWithLocal(repository: Repository): Promise<void> {
     if (
-      (await interaction.checkThenWarnOutstandingMerge(
+      await this.checkThenWarnOutstandingMergeOrUnclean(
         repository,
         WarnScenario.Merge,
-      )) ||
-      (await interaction.checkThenWarnUnclean(repository, WarnScenario.Merge))
+      )
     ) {
-      this.focusScm();
       return;
     }
 
@@ -994,15 +1146,13 @@ export class CommandCenter {
   }
 
   @command('hg.mergeHeads', { repository: true })
-  async mergeHeads(repository: Repository) {
+  async mergeHeads(repository: Repository): Promise<void> {
     if (
-      (await interaction.checkThenWarnOutstandingMerge(
+      await this.checkThenWarnOutstandingMergeOrUnclean(
         repository,
         WarnScenario.Merge,
-      )) ||
-      (await interaction.checkThenWarnUnclean(repository, WarnScenario.Merge))
+      )
     ) {
-      this.focusScm();
       return;
     }
 
@@ -1055,6 +1205,89 @@ export class CommandCenter {
         }
       }
     }
+  }
+
+  @command('hg.rebaseCurrentBranch', { repository: true })
+  public async rebaseCurrentBranch(repository: Repository): Promise<void> {
+    if (
+      await this.checkThenWarnOutstandingMergeOrUnclean(
+        repository,
+        WarnScenario.Rebase,
+      )
+    ) {
+      return;
+    }
+
+    const refs = await repository.getUpdateCandidates(false, false);
+
+    const choice = await interaction.pickRevision(refs, 'Select a destination');
+
+    if (!choice) {
+      return;
+    }
+    const ref = choice.type === RefType.Commit ? choice.commit : choice.name;
+    if (!ref) {
+      return;
+    }
+    const result = await repository.rebaseCurrentBranch(ref);
+    if (result.unresolvedCount > 0) {
+      interaction.warnUnresolvedFiles(result.unresolvedCount);
+    }
+  }
+
+  @command('hg.rebaseAbort', { repository: true })
+  public async rebaseAbort(repository: Repository): Promise<void> {
+    await repository.rebaseAbort();
+  }
+
+  @command('hg.rebaseContinue', { repository: true })
+  public async rebaseContinue(repository: Repository): Promise<void> {
+    await repository.rebaseContinue();
+  }
+
+  @command('hg.shelve', { repository: true })
+  public async shelve(repository: Repository): Promise<void> {
+    const options: ShelveOptions = {};
+    const shelveName = await interaction.inputShelveName();
+    if (shelveName) {
+      options.name = shelveName;
+    }
+    return repository.shelve(options);
+  }
+
+  @command('hg.unshelve', { repository: true })
+  public async unshelve(repository: Repository): Promise<void> {
+    const shelves = await repository.getShelves();
+    const shelve = await interaction.pickShelve(shelves);
+
+    if (!shelve) {
+      return;
+    }
+
+    const opts = { name: shelve.name };
+    await repository.unshelve(opts);
+  }
+
+  @command('hg.unshelveKeep', { repository: true })
+  public async unshelveKeep(repository: Repository): Promise<void> {
+    const shelves = await repository.getShelves();
+    const shelve = await interaction.pickShelve(shelves);
+
+    if (!shelve) {
+      return;
+    }
+    const opts = { name: shelve.name, keep: true };
+    await repository.unshelve(opts);
+  }
+
+  @command('hg.unshelveAbort', { repository: true })
+  public async unshelveAbort(repository: Repository): Promise<void> {
+    await repository.unshelveAbort();
+  }
+
+  @command('hg.unshelveContinue', { repository: true })
+  public async unshelveContinue(repository: Repository): Promise<void> {
+    await repository.unshelveContinue();
   }
 
   private async doMerge(
@@ -1137,8 +1370,6 @@ export class CommandCenter {
 
   @command('hg.push', { repository: true })
   async push(repository: Repository): Promise<void> {
-    const paths = await repository.getPaths();
-
     // check for branches with 2+ heads
     const validated = typedConfig.useBookmarks
       ? await this.validateBookmarkPush(repository)
@@ -1169,11 +1400,6 @@ export class CommandCenter {
     }
   }
 
-  @command('hg.showOutput', { repository: true })
-  showOutput(): void {
-    this.outputChannel.show();
-  }
-
   createLogMenuAPI(repository: Repository): LogMenuAPI {
     return {
       getRepoName: () => repository.repoName,
@@ -1183,14 +1409,16 @@ export class CommandCenter {
         repository.getCommitDetails(revision),
       getLogEntries: (options: LogEntriesOptions) =>
         repository.getLogEntries(options),
-      diffToLocal: (file: IFileStatus, commit: CommitDetails) => {},
+      diffToLocal: (_file: IFileStatus, _commit: CommitDetails) => {
+        // do nothing.
+      },
       diffToParent: (file: IFileStatus, commit: CommitDetails) =>
         this.diffFile(repository, commit.parent1, commit, file),
     };
   }
 
   @command('hg.log', { repository: true })
-  async log(repository: Repository) {
+  async log(repository: Repository): Promise<void> {
     await interaction.presentLogSourcesMenu(
       this.createLogMenuAPI(repository),
       typedConfig.useBookmarks,
@@ -1198,7 +1426,7 @@ export class CommandCenter {
   }
 
   @command('hg.logBranch', { repository: true })
-  async logBranch(repository: Repository) {
+  async logBranch(repository: Repository): Promise<void> {
     await interaction.presentLogMenu(
       CommitSources.Branch,
       { branch: '.' },
@@ -1207,8 +1435,19 @@ export class CommandCenter {
     );
   }
 
+  @command('hg.logRev', { repository: true })
+  async logRev(repository: Repository, rev: string): Promise<void> {
+    const commit = await repository.getCommitDetails(rev);
+    const selectedFile = await interaction.presentCommitDetails(
+      commit,
+      undefined,
+      this.createLogMenuAPI(repository),
+    );
+    selectedFile?.run();
+  }
+
   @command('hg.logDefault', { repository: true })
-  async logDefault(repository: Repository) {
+  async logDefault(repository: Repository): Promise<void> {
     await interaction.presentLogMenu(
       CommitSources.Branch,
       { branch: 'default' },
@@ -1218,7 +1457,7 @@ export class CommandCenter {
   }
 
   @command('hg.logRepo', { repository: true })
-  async logRepo(repository: Repository) {
+  async logRepo(repository: Repository): Promise<void> {
     await interaction.presentLogMenu(
       CommitSources.Repo,
       {},
@@ -1228,7 +1467,7 @@ export class CommandCenter {
   }
 
   @command('hg.fileLog')
-  async fileLog(uri?: Uri) {
+  async fileLog(uri?: Uri): Promise<void> {
     if (!uri) {
       if (window.activeTextEditor) {
         uri = window.activeTextEditor.document.uri;
@@ -1262,7 +1501,7 @@ export class CommandCenter {
   }
 
   @command('hg.setBookmark', { repository: true })
-  async setBookmark(repository: Repository) {
+  async setBookmark(repository: Repository): Promise<void> {
     if (!typedConfig.useBookmarks) {
       const switched = await interaction.warnNotUsingBookmarks();
       if (!switched) {
@@ -1273,7 +1512,7 @@ export class CommandCenter {
     const bookmarkName = await interaction.inputBookmarkName();
 
     if (bookmarkName) {
-      const bookmarkRefs = await repository.getRefs();
+      const bookmarkRefs = await repository.getBookmarks();
       const existingBookmarks = bookmarkRefs.filter(
         (ref) => ref.type === RefType.Bookmark,
       ) as Bookmark[];
@@ -1307,7 +1546,7 @@ export class CommandCenter {
   }
 
   @command('hg.removeBookmark', { repository: true })
-  async removeBookmark(repository: Repository) {
+  async removeBookmark(repository: Repository): Promise<void> {
     if (!typedConfig.useBookmarks) {
       const switched = await interaction.warnNotUsingBookmarks();
       if (!switched) {
@@ -1315,13 +1554,30 @@ export class CommandCenter {
       }
     }
 
-    const bookmarkRefs = await repository.getRefs();
+    const bookmarkRefs = await repository.getBookmarks();
     const existingBookmarks = bookmarkRefs.filter(
       (ref) => ref.type === RefType.Bookmark,
     ) as Bookmark[];
     const bookmark = await interaction.pickBookmarkToRemove(existingBookmarks);
     if (bookmark) {
       await repository.removeBookmark(bookmark.name);
+    }
+  }
+
+  // Toggle line annotations for the current file
+  @command('hg.toggleAnnotations', { repository: true })
+  async toggleAnnotate(_repository: Repository): Promise<void> {
+    const activeEditor = window.activeTextEditor;
+    // TODO: allow annotate of a specific hg rev
+    if (!activeEditor || activeEditor.document.uri.scheme !== 'file') {
+      return;
+    }
+    try {
+      this.fileAnnotationsController.toggle(activeEditor);
+    } catch (ex) {
+      void window.showErrorMessage(
+        `Unable to toggle file ${activeEditor.document.uri} annotations. See output channel for more details`,
+      );
     }
   }
 
@@ -1332,12 +1588,10 @@ export class CommandCenter {
     file: IFileStatus,
   ) {
     const uri = repository.toUri(file.path);
-    const left = uri.with({ scheme: 'hg', query: rev1 ? rev1.hash : 'null' });
-    const right = uri.with({ scheme: 'hg', query: rev2.hash });
+    const left = toHgUri(uri, rev1 ? rev1.hash : 'null');
+    const right = toHgUri(uri, rev2.hash);
     const baseName = path.basename(uri.fsPath);
-    const title = `${baseName} (#${rev1 ? rev1.revision : 'null'} vs. ${
-      rev2.revision
-    })`;
+    const title = `${baseName} (#${rev1 ? rev1.revision : -1} vs. ${rev2.revision})`;
 
     if (left && right) {
       return await commands.executeCommand<void>(
@@ -1350,7 +1604,7 @@ export class CommandCenter {
   }
 
   private async diff(commit: Commit, uri: Uri) {
-    const left = uri.with({ scheme: 'hg', query: commit.hash });
+    const left = toHgUri(uri, commit.hash);
     const right = uri;
     const baseName = path.basename(uri.fsPath);
     const title = `${baseName} (#${commit.revision} vs. local)`;
@@ -1427,7 +1681,6 @@ export class CommandCenter {
     }
 
     if (uri.scheme === 'file') {
-      const uriString = uri.toString();
       const repository = this.model.getRepository(uri);
 
       if (!repository) {

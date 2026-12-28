@@ -8,19 +8,21 @@
 
 import {
   ExtensionContext,
-  workspace,
   window,
   Disposable,
   commands,
   Uri,
   OutputChannel,
+  workspace,
 } from 'vscode';
-import { HgFinder, Hg, IHg, HgFindAttemptLogger } from './hg';
-import { Model } from './model';
-import { CommandCenter } from './commands';
-import { HgContentProvider } from './contentProvider';
 import * as fs from 'fs';
 import * as path from 'path';
+import { HgFinder, Hg, IHg } from './hg';
+import { Model } from './model';
+import { CurrentLineAnnotationProvider } from './annotations';
+import { CommandCenter } from './commands';
+import { warnAboutMissingHg } from './interaction';
+import { HgFileSystemProvider } from './fileSystemProvider';
 import * as nls from 'vscode-nls';
 import typedConfig from './config';
 
@@ -30,27 +32,17 @@ const localize = nls.config(
 
 async function init(
   context: ExtensionContext,
+  outputChannel: OutputChannel,
   disposables: Disposable[],
-): Promise<void> {
-  const { name, version, aiKey } = require(
-    context.asAbsolutePath('./package.json'),
-  ) as { name: string; version: string; aiKey: string };
-
-  const outputChannel = window.createOutputChannel('Hg');
+): Promise<Model> {
+  commands.registerCommand('hg.showOutput', () => outputChannel.show());
   disposables.push(outputChannel);
 
   const enabled = typedConfig.enabled;
   const enableInstrumentation = typedConfig.instrumentation;
   const pathHint = typedConfig.path;
-  let info: IHg;
-  try {
-    info = await findHg(pathHint, outputChannel);
-  } catch (e) {
-    if (enabled && workspaceHasRepository()) {
-      warnHgNotFound(outputChannel);
-    }
-    throw e;
-  }
+
+  const info: IHg = await findHg(pathHint, outputChannel);
   const hg = new Hg({
     hgPath: info.path,
     version: info.version,
@@ -72,7 +64,7 @@ async function init(
   if (!enabled) {
     const commandCenter = new CommandCenter(hg, model, outputChannel);
     disposables.push(commandCenter);
-    return;
+    return model;
   }
 
   outputChannel.appendLine(
@@ -82,10 +74,12 @@ async function init(
 
   disposables.push(
     new CommandCenter(hg, model, outputChannel),
-    new HgContentProvider(model),
+    new HgFileSystemProvider(model),
+    new CurrentLineAnnotationProvider(hg, model),
   );
 
   await checkHgVersion(info);
+  return model;
 }
 
 export async function findHg(
@@ -109,13 +103,32 @@ export async function findHg(
   }
 }
 
-export function activate(context: ExtensionContext) {
+export async function activate(
+  context: ExtensionContext,
+): Promise<Model | void> {
   const disposables: Disposable[] = [];
   context.subscriptions.push(
     new Disposable(() => Disposable.from(...disposables).dispose()),
   );
 
-  init(context, disposables).catch((err) => console.error(err));
+  const outputChannel = window.createOutputChannel('Hg');
+
+  try {
+    const model = await init(context, outputChannel, disposables);
+    return model;
+  } catch (err) {
+    if (!/Mercurial installation not found/.test(err.message || '')) {
+      throw err;
+    }
+
+    console.warn(err.message);
+    outputChannel.appendLine(err.message);
+
+    commands.executeCommand('setContext', 'hg.missing', true);
+    if (typedConfig.enabled && workspaceHasRepository()) {
+      warnAboutMissingHg();
+    }
+  }
 }
 
 /** Is a workspace folder in a repository? For when there is no hg to ask. */
@@ -133,32 +146,6 @@ export function workspaceHasRepository(
     }
     return true;
   });
-}
-
-async function warnHgNotFound(outputChannel: OutputChannel): Promise<void> {
-  const download = localize('download hg', 'Download Mercurial');
-  const settings = localize('set hg path', 'Set Path');
-  const showLog = localize('open hg log', 'Open Hg Log');
-  const choice = await window.showErrorMessage(
-    localize(
-      'hg not found',
-      'Mercurial (hg) was not found. Install it or set "hg.path", then reload the window.',
-    ),
-    download,
-    settings,
-    showLog,
-  );
-
-  if (choice === download) {
-    commands.executeCommand(
-      'vscode.open',
-      Uri.parse('https://www.mercurial-scm.org/'),
-    );
-  } else if (choice === settings) {
-    commands.executeCommand('workbench.action.openSettings', 'hg.path');
-  } else if (choice === showLog) {
-    outputChannel.show();
-  }
 }
 
 async function checkHgVersion(info: IHg): Promise<void> {

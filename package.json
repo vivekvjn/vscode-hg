@@ -44,19 +44,13 @@
         "command": "hg.add",
         "title": "%command.add%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/add.svg",
-          "dark": "resources/icons/dark/add.svg"
-        }
+        "icon": "$(add)"
       },
       {
         "command": "hg.addAll",
         "title": "%command.addAll%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/add.svg",
-          "dark": "resources/icons/dark/add.svg"
-        }
+        "icon": "$(add)"
       },
       {
         "command": "hg.branch",
@@ -77,28 +71,24 @@
         "command": "hg.clean",
         "title": "%command.clean%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/discard.svg",
-          "dark": "resources/icons/dark/discard.svg"
-        }
+        "icon": "$(discard)"
       },
       {
         "command": "hg.cleanAll",
         "title": "%command.cleanAll%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/discard.svg",
-          "dark": "resources/icons/dark/discard.svg"
-        }
+        "icon": "$(discard)"
       },
       {
         "command": "hg.commit",
         "title": "%command.commit%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/check.svg",
-          "dark": "resources/icons/dark/check.svg"
-        }
+        "icon": "$(check)"
+      },
+      {
+        "command": "hg.commitAmend",
+        "title": "%command.commitAmend%",
+        "category": "Hg"
       },
       {
         "command": "hg.commitAll",
@@ -106,8 +96,18 @@
         "category": "Hg"
       },
       {
+        "command": "hg.commitAllAmend",
+        "title": "%command.commitAllAmend%",
+        "category": "Hg"
+      },
+      {
         "command": "hg.commitStaged",
         "title": "%command.commitStaged%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.commitStagedAmend",
+        "title": "%command.commitStagedAmend%",
         "category": "Hg"
       },
       {
@@ -163,10 +163,7 @@
         "command": "hg.markResolved",
         "title": "%command.markResolved%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/check.svg",
-          "dark": "resources/icons/dark/check.svg"
-        }
+        "icon": "$(check)"
       },
       {
         "command": "hg.mergeHeads",
@@ -182,28 +179,19 @@
         "command": "hg.openChange",
         "title": "%command.openChange%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/open-change.svg",
-          "dark": "resources/icons/dark/open-change.svg"
-        }
+        "icon": "$(compare-changes)"
       },
       {
         "command": "hg.openChangeFromUri",
         "title": "%command.openChange%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/open-change.svg",
-          "dark": "resources/icons/dark/open-change.svg"
-        }
+        "icon": "$(compare-changes)"
       },
       {
         "command": "hg.openFile",
         "title": "%command.openFile%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/open-file.svg",
-          "dark": "resources/icons/dark/open-file.svg"
-        }
+        "icon": "$(go-to-file)"
       },
       {
         "command": "hg.openFiles",
@@ -214,10 +202,7 @@
         "command": "hg.openFileFromUri",
         "title": "%command.openFile%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/open-file.svg",
-          "dark": "resources/icons/dark/open-file.svg"
-        }
+        "icon": "$(go-to-file)"
       },
       {
         "command": "hg.openhgrc",
@@ -227,6 +212,23 @@
       {
         "command": "hg.pull",
         "title": "%command.pull%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.purge",
+        "title": "%command.purge%",
+        "category": "Hg",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "hg.purgeFiles",
+        "title": "%command.purgeFiles%",
+        "category": "Hg",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "hg.purgeAll",
+        "title": "%command.purgeAll%",
         "category": "Hg"
       },
       {
@@ -240,22 +242,31 @@
         "category": "Hg"
       },
       {
+        "command": "hg.rebaseCurrentBranch",
+        "title": "%command.rebaseCurrentBranch%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.rebaseAbort",
+        "title": "%command.rebaseAbort%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.rebaseContinue",
+        "title": "%command.rebaseContinue%",
+        "category": "Hg"
+      },
+      {
         "command": "hg.refresh",
         "title": "%command.refresh%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/refresh.svg",
-          "dark": "resources/icons/dark/refresh.svg"
-        }
+        "icon": "$(refresh)"
       },
       {
         "command": "hg.resolveAgain",
         "title": "%command.resolveAgain%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/refresh.svg",
-          "dark": "resources/icons/dark/refresh.svg"
-        }
+        "icon": "$(refresh)"
       },
       {
         "command": "hg.showOutput",
@@ -266,19 +277,13 @@
         "command": "hg.stage",
         "title": "%command.stage%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/stage.svg",
-          "dark": "resources/icons/dark/stage.svg"
-        }
+        "icon": "$(add)"
       },
       {
         "command": "hg.stageAll",
         "title": "%command.stageAll%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/stage.svg",
-          "dark": "resources/icons/dark/stage.svg"
-        }
+        "icon": "$(add)"
       },
       {
         "command": "hg.undoRollback",
@@ -291,46 +296,80 @@
         "category": "Hg"
       },
       {
+        "command": "hg.revertChange",
+        "title": "%command.revertChange%",
+        "category": "Hg",
+        "icon": "$(discard)"
+      },
+      {
         "command": "hg.unstage",
         "title": "%command.unstage%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/unstage.svg",
-          "dark": "resources/icons/dark/unstage.svg"
-        }
+        "icon": "$(remove)"
       },
       {
         "command": "hg.unstageAll",
         "title": "%command.unstageAll%",
         "category": "Hg",
-        "icon": {
-          "light": "resources/icons/light/unstage.svg",
-          "dark": "resources/icons/dark/unstage.svg"
-        }
+        "icon": "$(remove)"
       },
       {
         "command": "hg.update",
         "title": "%command.update%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.shelve",
+        "title": "%command.shelve%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.unshelve",
+        "title": "%command.unshelve%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.unshelveKeep",
+        "title": "%command.unshelveKeep%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.unshelveAbort",
+        "title": "%command.unshelveAbort%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.unshelveContinue",
+        "title": "%command.unshelveContinue%",
+        "category": "Hg"
+      },
+      {
+        "command": "hg.toggleAnnotations",
+        "title": "%command.toggleAnnotations%",
         "category": "Hg"
       }
     ],
     "menus": {
       "commandPalette": [
         {
+          "command": "hg.toggleAnnotations",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
           "command": "hg.clone",
-          "when": "config.hg.enabled"
+          "when": "config.hg.enabled && !hg.missing"
         },
         {
           "command": "hg.init",
-          "when": "config.hg.enabled"
+          "when": "config.hg.enabled && !hg.missing"
         },
         {
           "command": "hg.openhgrc",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.refresh",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.openChange",
@@ -345,346 +384,485 @@
           "when": "false"
         },
         {
+          "command": "hg.add",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.addAll",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.forget",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.markResolved",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.unresolve",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.resolveAgain",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.close",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
           "command": "hg.openChangeFromUri",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.openFileFromUri",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.stage",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.stageAll",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.revertChange",
+          "when": "false"
         },
         {
           "command": "hg.unstage",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.unstageAll",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.clean",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.cleanAll",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.commit",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.commitAmend",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.commitStaged",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.commitStagedAmend",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.commitAll",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.commitAllAmend",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.undoRollback",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.update",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.branch",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.setBookmark",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.removeBookmark",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.pull",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.purge",
+          "when": "false"
+        },
+        {
+          "command": "hg.purgeFiles",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.purgeAll",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.push",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.pushTo",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.mergeHeads",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.mergeWithLocal",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.showOutput",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled"
         },
         {
           "command": "hg.fileLog",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.log",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.logBranch",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.logDefault",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         },
         {
           "command": "hg.logRepo",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.shelve",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.unshelve",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.unshelveKeep",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.unshelveAbort",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.unshelveContinue",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.rebaseCurrentBranch",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.rebaseAbort",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
+        },
+        {
+          "command": "hg.rebaseContinue",
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0"
         }
       ],
       "scm/title": [
         {
           "command": "hg.init",
           "group": "navigation",
-          "when": "config.hg.enabled && !scmProvider && hgOpenRepositoryCount == 0"
+          "when": "config.hg.enabled && !hg.missing && !scmProvider && hgOpenRepositoryCount == 0"
         },
         {
           "command": "hg.commit",
           "group": "navigation",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.refresh",
           "group": "navigation",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.pull",
           "group": "1_sync",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.push",
           "group": "1_sync",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.pushTo",
           "group": "1_sync",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
+        },
+        {
+          "command": "hg.commitAmend",
+          "group": "3_commit",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.commitStaged",
           "group": "3_commit",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
+        },
+        {
+          "command": "hg.commitStagedAmend",
+          "group": "3_commit",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.commitAll",
           "group": "3_commit",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
+        },
+        {
+          "command": "hg.commitAllAmend",
+          "group": "3_commit",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.undoRollback",
           "group": "3_commit",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.unstageAll",
           "group": "4_stage",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.cleanAll",
           "group": "4_stage",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
+        },
+        {
+          "command": "hg.purgeAll",
+          "group": "4_stage",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.mergeHeads",
           "group": "5_merge",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.mergeWithLocal",
           "group": "5_merge",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         },
         {
           "command": "hg.showOutput",
           "group": "6_output",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         }
       ],
       "scm/sourceControl": [
         {
           "command": "hg.close",
           "group": "navigation",
-          "when": "config.hg.enabled && scmProvider == hg"
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg"
         }
       ],
       "scm/resourceGroup/context": [
         {
           "command": "hg.unstageAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == staging",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == staging",
           "group": "1_modification"
         },
         {
           "command": "hg.unstageAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == staging",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == staging",
           "group": "inline"
         },
         {
           "command": "hg.cleanAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "1_modification"
         },
         {
           "command": "hg.stageAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "1_modification"
         },
         {
           "command": "hg.stageAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "inline"
         },
         {
           "command": "hg.cleanAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "inline"
         },
         {
           "command": "hg.addAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == untracked",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
           "group": "1_modification"
         },
         {
+          "command": "hg.purgeFiles",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
+          "group": "1_modification"
+        },
+        {
+          "command": "hg.purgeFiles",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
+          "group": "inline"
+        },
+        {
           "command": "hg.addAll",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == untracked",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
           "group": "inline"
         },
         {
           "command": "hg.openFiles",
-          "when": "config.hg.enabled && scmProvider == hg",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg",
           "group": "navigation"
         },
         {
           "command": "hg.openChange",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup != untracked",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup != untracked",
           "group": "navigation"
         }
       ],
       "scm/resourceState/context": [
         {
           "command": "hg.resolveAgain",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == conflict",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == conflict",
           "group": "inline"
         },
         {
           "command": "hg.markResolved",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == conflict",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == conflict",
           "group": "inline"
         },
         {
           "command": "hg.resolveAgain",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == conflict",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == conflict",
           "group": "0_resolution"
         },
         {
           "command": "hg.markResolved",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == conflict",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == conflict",
           "group": "0_resolution"
         },
         {
           "command": "hg.unresolve",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == merge",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == merge",
           "group": "1_modification"
         },
         {
           "command": "hg.openChange",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == staging",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == staging",
           "group": "navigation"
         },
         {
           "command": "hg.unstage",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == staging",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == staging",
           "group": "1_modification"
         },
         {
           "command": "hg.unstage",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == staging",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == staging",
           "group": "inline"
         },
         {
           "command": "hg.openChange",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "navigation"
         },
         {
           "command": "hg.stage",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "1_modification"
         },
         {
           "command": "hg.clean",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "1_modification"
-        },
-        {
-          "command": "hg.clean",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
-          "group": "inline"
-        },
-        {
-          "command": "hg.stage",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
-          "group": "inline"
-        },
-        {
-          "command": "hg.add",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == untracked",
-          "group": "inline"
-        },
-        {
-          "command": "hg.add",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == untracked",
-          "group": "1_modification"
-        },
-        {
-          "command": "hg.openFiles",
-          "when": "config.hg.enabled && scmProvider == hg",
-          "group": "navigation"
         },
         {
           "command": "hg.forget",
-          "when": "config.hg.enabled && scmProvider == hg && scmResourceGroup == working",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
           "group": "2_modification"
+        },
+        {
+          "command": "hg.clean",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
+          "group": "inline"
+        },
+        {
+          "command": "hg.stage",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == working",
+          "group": "inline"
+        },
+        {
+          "command": "hg.purge",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
+          "group": "inline"
+        },
+        {
+          "command": "hg.add",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
+          "group": "inline"
+        },
+        {
+          "command": "hg.purge",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
+          "group": "1_modification"
+        },
+        {
+          "command": "hg.add",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg && scmResourceGroup == untracked",
+          "group": "1_modification"
+        },
+        {
+          "command": "hg.openFile",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg",
+          "group": "inline"
+        },
+        {
+          "command": "hg.openFile",
+          "when": "config.hg.enabled && !hg.missing && scmProvider == hg",
+          "group": "navigation"
         }
       ],
       "editor/title": [
         {
           "command": "hg.openFileFromUri",
           "group": "navigation",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0 && isInDiffEditor && resourceScheme != extension"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0 && isInDiffEditor && resourceScheme != extension"
         },
         {
           "command": "hg.openChangeFromUri",
           "group": "navigation",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0 && !isInDiffEditor && resourceScheme == file"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0 && !isInDiffEditor && resourceScheme == file"
         },
         {
           "command": "hg.fileLog",
-          "when": "config.hg.enabled && hgOpenRepositoryCount != 0 && !isInDiffEditor"
+          "when": "config.hg.enabled && !hg.missing && hgOpenRepositoryCount != 0 && !isInDiffEditor"
+        }
+      ],
+      "scm/change/title": [
+        {
+          "command": "hg.revertChange",
+          "when": "config.hg.enabled && !hg.missing && originalResourceScheme == hg"
         }
       ]
     },
@@ -754,6 +932,11 @@
           ],
           "default": "all"
         },
+        "hg.ignoreMissingHgWarning": {
+          "type": "boolean",
+          "description": "%config.ignoreMissingHgWarning%",
+          "default": false
+        },
         "hg.path": {
           "type": [
             "string",
@@ -792,9 +975,24 @@
             "%config.pushPullScope.default%"
           ],
           "default": "all"
+        },
+        "hg.lineAnnotationEnabled": {
+          "type": "boolean",
+          "description": "%config.lineAnnotationEnabled%",
+          "default": false
         }
       }
-    }
+    },
+    "resourceLabelFormatters": [
+      {
+        "scheme": "hg",
+        "formatting": {
+          "label": "${path}${authority}",
+          "separator": "/",
+          "workspaceSuffix": "Mercurial"
+        }
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "pnpm run compile",
@@ -815,7 +1013,8 @@
   },
   "dependencies": {
     "tmp": "^0.2.7",
-    "vscode-nls": "^5.2.0"
+    "vscode-nls": "^5.2.0",
+    "vscode-diff": "^2.0.2"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

@@ -140,7 +140,7 @@ export function denodeify<R>(fn: Function): (...args) => Promise<R> {
     new Promise((c, e) => fn(...args, (err, r) => (err ? e(err) : c(r))));
 }
 
-export function nfcall<R>(fn: Function, ...args): Promise<R> {
+export function nfcall<R>(fn: Function, ...args: any[]): Promise<R> {
   return new Promise((c, e) => fn(...args, (err, r) => (err ? e(err) : c(r))));
 }
 
@@ -197,35 +197,8 @@ export function uniqueFilter<T>(keyFn: (t: T) => string): (t: T) => boolean {
   };
 }
 
-export async function writeStringToTempFile(
-  contents: string,
-  disposables?: IDisposable[],
-): Promise<string> {
-  const tempFile = await createTempFile();
-  await new Promise<void>((c, e) =>
-    fs.writeFile(tempFile.fsPath, contents, (err) => (err ? e(err) : c())),
-  );
-  if (disposables) {
-    disposables.push(tempFile);
-  }
-  return tempFile.fsPath;
-}
-
-async function createTempFile(): Promise<{
-  fsPath: string;
-  dispose: () => void;
-}> {
-  const [fsPath, dispose] = await new Promise<[string, () => void]>((c, e) => {
-    tmp.file({ discardDescriptor: true }, (err, path, _, cleanupCallback) => {
-      if (err) {
-        return e(err);
-      }
-
-      c([path, cleanupCallback]);
-    });
-  });
-
-  return { fsPath, dispose };
+function isWindowsPath(path: string): boolean {
+  return /^[a-zA-Z]:\\/.test(path);
 }
 
 /**
@@ -245,10 +218,51 @@ export function isSameOrInside(
   );
 }
 
+export async function writeStringToTempFile(
+  contents: string,
+  disposables?: IDisposable[],
+): Promise<string> {
+  const tempFile = await createTempFile();
+  await new Promise<void>((c, e) =>
+    fs.writeFile(tempFile.fsPath, contents, (err) => (err ? e(err) : c())),
+  );
+  if (disposables) {
+    disposables.push(tempFile);
+  }
+  return tempFile.fsPath;
+}
+
+export function pathEquals(a: string, b: string): boolean {
+  // Windows is case insensitive
+  if (isWindowsPath(a)) {
+    a = a.toLowerCase();
+    b = b.toLowerCase();
+  }
+
+  return a === b;
+}
+
+async function createTempFile(): Promise<{
+  fsPath: string;
+  dispose: () => void;
+}> {
+  const [fsPath, dispose] = await new Promise<[string, () => void]>((c, e) => {
+    tmp.file({ discardDescriptor: true }, (err, path, _, cleanupCallback) => {
+      if (err) {
+        return e(err);
+      }
+
+      c([path, cleanupCallback]);
+    });
+  });
+
+  return { fsPath, dispose };
+}
+
 export function asciiOnly(text: string): boolean {
   return [...text].every((c) => c.charCodeAt(0) < 0x80);
 }
 
 export async function delay(millis: number): Promise<any> {
-  return new Promise((c, e) => setTimeout(c, millis));
+  return new Promise((c, _e) => setTimeout(c, millis));
 }

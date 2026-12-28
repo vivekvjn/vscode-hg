@@ -188,6 +188,9 @@ importers:
       tmp:
         specifier: ^0.2.7
         version: 0.2.7
+      vscode-diff:
+        specifier: ^2.0.2
+        version: 2.1.1
       vscode-nls:
         specifier: ^5.2.0
         version: 5.2.0
@@ -1880,6 +1883,9 @@ packages:
   version-range@4.15.0:
     resolution: {integrity: sha512-Ck0EJbAGxHwprkzFO966t4/5QkRuzh+/I1RxhLgUKKwEn+Cd8NwM60mE3AqBZg5gYODoXW0EFsQvbZjRlvdqbg==}
     engines: {node: '>=4'}
+
+  vscode-diff@2.1.1:
+    resolution: {integrity: sha512-S2BwZbrQCk4N6FqgYQQPlQ44OZKZNcS2VwhMj4xU8QvixXN9GeNQnN7/7XHFbwrs6h5BiLADDcERTrKvfWeG9g==}
 
   vscode-nls@5.2.0:
     resolution: {integrity: sha512-RAaHx7B14ZU04EU31pT+rKz2/zSl7xMsfIZuo8pd+KZO6PXtQmpevpq3vxvWNcrGbdmhM/rr5Uw5Mz+NBfhVng==}
@@ -3671,6 +3677,8 @@ snapshots:
   verkit@0.5.0: {}
 
   version-range@4.15.0: {}
+
+  vscode-diff@2.1.1: {}
 
   vscode-nls@5.2.0: {}
 

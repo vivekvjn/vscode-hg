@@ -16,3 +16,4 @@ tsconfig.json
 **/*.ts
 pnpm-lock.yaml
 pnpm-workspace.yaml
+.git-blame-ignore-revs

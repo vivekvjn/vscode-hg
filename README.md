@@ -10,7 +10,7 @@
 > **Note**: This extension leverages your machine's Mercurial (hg) installation,
 > so you need to [install Mercurial](https://www.mercurial-scm.org) first.
 
-> **Note 2**: This is a fork of mrcrowl/vscode-hg who seems to be slightly inactive atm.
+> **Note 2**: This is a fork of [mrcrowl/vscode-hg](https://github.com/mrcrowl/vscode-hg), which seems to be slightly inactive atm. It includes everything up to version 1.9.1 of the original.
 
 ---
 
@@ -35,6 +35,14 @@
 - Automatic incoming/outgoing counters.
 
 - Undo/rollback.
+
+- Shelve/Unshelve support.
+
+- Purge support.
+
+- Rebase support.
+
+- Show annotation for current line or for whole file.
 
 ## Initialize a new repo
 
@@ -128,6 +136,14 @@
   `"cli"` &mdash; spawn a new `hg` process per command (default).
   `"server"` &mdash; run a command server process &nbsp;_i.e. `hg serve --cmdserve`_
 
+`hg.lineAnnotationEnabled { boolean }`
+
+- Enables `hg annotate` decorations at end of the currently selected lines.
+
+`hg.ignoreMissingHgWarning { boolean }`
+
+- Hides the warning that is shown when `hg` can't be found.
+
 # Feedback & Contributing
 
 - Please report any bugs, suggestions or documentation requests via the [Github issues](https://github.com/vivekvjn/vscode-hg/issues) (_yes_, I see the irony).
@@ -154,4 +170,12 @@ git push --follow-tags
 
 # Acknowledgements
 
-[mrcrowl](https://github.com/mrcrowl), [ajansveld](https://github.com/ajansveld), [hoffmael](https://github.com/hoffmael), [nioh-wiki](https://github.com/nioh-wiki), [joaomoreno](https://github.com/joaomoreno), [nsgundy](https://github.com/nsgundy)
+## Original extension
+
+- [mrcrowl](https://github.com/mrcrowl)
+- [incidentist](https://github.com/incidentist)
+- [hdpolivieira](https://github.com/hdpoliveira)
+
+## Other Contributions
+
+[ajansveld](https://github.com/ajansveld), [hoffmael](https://github.com/hoffmael), [nioh-wiki](https://github.com/nioh-wiki), [joaomoreno](https://github.com/joaomoreno), [nsgundy](https://github.com/nsgundy), [KristjanTammekivi](https://github.com/KristjanTammekivi), [Marcelotsvaz](https://github.com/Marcelotsvaz), [gd4Ark](https://github.com/gd4Ark)

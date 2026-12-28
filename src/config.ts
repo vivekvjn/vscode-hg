@@ -58,7 +58,7 @@ class Config {
     return this.get('useBookmarks', false);
   }
 
-  setUseBookmarks(value: true) {
+  setUseBookmarks(_value: true) {
     return this.update('useBookmarks', true);
   }
 
@@ -76,6 +76,10 @@ class Config {
 
   get pushPullBranch(): PushPullScopeOptions {
     return this.get<PushPullScopeOptions>('pushPullBranch', this.pushPullScope);
+  }
+
+  get lineAnnotationEnabled(): boolean {
+    return this.get('lineAnnotationEnabled', true);
   }
 }
 

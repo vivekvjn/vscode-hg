@@ -5,6 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as path from 'path';
+import * as os from 'os';
 import * as cp from 'child_process';
 import {
   assign,
@@ -16,11 +17,10 @@ import {
   asciiOnly,
   writeStringToTempFile,
 } from './util';
-import { EventEmitter, Event, workspace, Disposable } from 'vscode';
-import * as nls from 'vscode-nls';
+import { EventEmitter, Event, workspace, Disposable, Uri } from 'vscode';
 import { HgCommandServer } from './hgserve';
 
-const localize = nls.loadMessageBundle();
+const isWindows = os.platform() === 'win32';
 
 export interface IHg {
   path: string;
@@ -53,6 +53,28 @@ export interface SyncOptions {
   revs?: string[];
 }
 
+export interface RebaseResult {
+  unresolvedCount: number;
+}
+
+export interface ShelveOptions {
+  name?: string;
+}
+
+export interface UnshelveOptions {
+  name: string;
+  keep?: boolean;
+}
+
+export interface MoveOptions {
+  after: boolean;
+}
+
+export interface PurgeOptions {
+  paths?: string[];
+  all?: boolean;
+}
+
 export interface IMergeResult {
   unresolvedCount: number;
 }
@@ -73,6 +95,18 @@ export interface ICommitDetails {
   affectedFiles: IFileStatus[];
 }
 
+export interface GetRefsOptions {
+  excludeBookmarks?: boolean;
+  excludeTags?: boolean;
+}
+
+export interface ILineAnnotation {
+  hash: string;
+  user: string;
+  date?: Date;
+  description: string;
+}
+
 export enum RefType {
   Branch,
   Tag,
@@ -91,13 +125,17 @@ export interface Bookmark extends Ref {
   active: boolean;
 }
 
+export interface Shelve {
+  name: string;
+}
+
 export interface Path {
   name: string;
   url: string;
 }
 
 function parseVersion(raw: string): string {
-  let match = raw.match(/\(version ([^\)]+)\)/);
+  const match = raw.match(/\(version ([^)]+)\)/);
   if (match) {
     return match[1];
   }
@@ -119,22 +157,28 @@ export class HgFinder {
   public async find(hint?: string): Promise<IHg> {
     const first = hint ? this.findSpecificHg(hint) : Promise.reject<IHg>(null);
 
-    return first.then(undefined, () => {
-      switch (process.platform) {
-        case 'darwin':
-          return this.findHgDarwin();
-        case 'win32':
-          return this.findHgWin32();
-        default:
-          return this.findSpecificHg('hg');
-      }
-    });
+    return first
+      .then(undefined, () => {
+        switch (process.platform) {
+          case 'darwin':
+            return this.findHgDarwin();
+          case 'win32':
+            return this.findHgWin32();
+          default:
+            return this.findSpecificHg('hg');
+        }
+      })
+      .then(null, () =>
+        Promise.reject(new Error('Mercurial installation not found.')),
+      );
   }
 
   private findHgDarwin(): Promise<IHg> {
     return this.findTortoiseHgDarwin(
       '/Applications/TortoiseHg.app/Contents/Resources',
-    ).then(undefined, () => this.findHgDarwinUsingWhich());
+    )
+      .then(undefined, () => this.findSpecificHg('/opt/homebrew/bin/hg'))
+      .then(undefined, () => this.findHgDarwinUsingWhich());
   }
 
   private findTortoiseHgDarwin(base: string): Promise<IHg> {
@@ -159,8 +203,8 @@ export class HgFinder {
           this.logAttempt(path);
           cp.exec(
             'hg --version',
-            { encoding: 'utf-8' },
-            (err, stdout: string) => {
+            { encoding: 'utf-8', env: { HGPLAIN: '' } },
+            (err, stdout) => {
               if (err) {
                 return e('hg not found');
               }
@@ -178,7 +222,7 @@ export class HgFinder {
     });
   }
 
-  private findMercurialWin32(base: string): Promise<IHg> {
+  private findMercurialWin32(base: string | undefined): Promise<IHg> {
     if (!base) {
       return Promise.reject<IHg>('Not found');
     }
@@ -186,7 +230,7 @@ export class HgFinder {
     return this.findSpecificHg(path.join(base, 'Mercurial', 'hg.exe'));
   }
 
-  private findTortoiseHgWin32(base: string): Promise<IHg> {
+  private findTortoiseHgWin32(base: string | undefined): Promise<IHg> {
     if (!base) {
       return Promise.reject<IHg>('Not found');
     }
@@ -212,12 +256,16 @@ export class HgFinder {
     return new Promise<IHg>((c, e) => {
       const buffers: Buffer[] = [];
       this.logAttempt(path);
-      const child = cp.spawn(path, ['--version']);
+      const child = cp.spawn(path, ['--version'], {
+        env: { ...process.env, HGPLAIN: '' },
+      });
       child.stdout.on('data', (b: Buffer) => buffers.push(b));
       child.on('error', e);
       child.on('exit', (code) => {
         if (!code) {
-          const output = Buffer.concat(buffers).toString('utf8');
+          const output = Buffer.concat(buffers as Uint8Array[]).toString(
+            'utf8',
+          );
           return c({
             path,
             version: parseVersion(output),
@@ -229,13 +277,21 @@ export class HgFinder {
   }
 }
 
-export interface IExecutionResult {
+export interface IExecutionResult<T extends string | Buffer> {
   exitCode: number;
-  stdout: string;
+  stdout: T;
   stderr: string;
 }
 
-export async function exec(child: cp.ChildProcess): Promise<IExecutionResult> {
+export async function exec(
+  child: cp.ChildProcess,
+): Promise<IExecutionResult<Buffer>> {
+  if (!child.stdout || !child.stderr) {
+    throw new HgError({
+      message: 'Failed to get stdout or stderr from git process.',
+    });
+  }
+
   const disposables: IDisposable[] = [];
 
   const once = (
@@ -256,30 +312,33 @@ export async function exec(child: cp.ChildProcess): Promise<IExecutionResult> {
     disposables.push(toDisposable(() => ee.removeListener(name, fn)));
   };
 
-  const [exitCode, stdout, stderr] = await Promise.all<any>([
+  const result = Promise.all<any>([
     new Promise<number>((c, e) => {
       once(child, 'error', e);
       once(child, 'exit', c);
     }),
-    new Promise<string>((c) => {
+    new Promise<Buffer>((c) => {
       const buffers: Buffer[] = [];
-      on(child.stdout, 'data', (b) => buffers.push(b));
-      once(child.stdout, 'close', () =>
-        c(Buffer.concat(buffers).toString('utf8')),
+      on(child.stdout!, 'data', (b: Buffer) => buffers.push(b));
+      once(child.stdout!, 'close', () =>
+        c(Buffer.concat(buffers as Uint8Array[])),
       );
     }),
     new Promise<string>((c) => {
       const buffers: Buffer[] = [];
-      on(child.stderr, 'data', (b) => buffers.push(b));
-      once(child.stderr, 'close', () =>
-        c(Buffer.concat(buffers).toString('utf8')),
+      on(child.stderr!, 'data', (b: Buffer) => buffers.push(b));
+      once(child.stderr!, 'close', () =>
+        c(Buffer.concat(buffers as Uint8Array[]).toString('utf8')),
       );
     }),
-  ]);
+  ]) as Promise<[number, Buffer, string]>;
 
-  dispose(disposables);
-
-  return { exitCode, stdout, stderr };
+  try {
+    const [exitCode, stdout, stderr] = await result;
+    return { exitCode, stdout, stderr };
+  } finally {
+    dispose(disposables);
+  }
 }
 
 export interface IHgErrorData {
@@ -375,10 +434,15 @@ export const HgErrorCodes = {
   CantAccessRemote: 'CantAccessRemote',
   RepositoryNotFound: 'RepositoryNotFound',
   NoSuchFile: 'NoSuchFile',
+  ExtensionMissing: 'ExtensionMissing',
   BranchAlreadyExists: 'BranchAlreadyExists',
   NoRollbackInformationAvailable: 'NoRollbackInformationAvailable',
   UntrackedFilesDiffer: 'UntrackedFilesDiffer',
+  NothingToRebase: 'NothingToRebase',
+  NoRebaseInProgress: 'NoRebaseInProgress',
   DefaultRepositoryNotConfigured: 'DefaultRepositoryNotConfigured',
+  UnshelveInProgress: 'UnshelveInProgress',
+  ShelveConflict: 'ShelveConflict',
 };
 
 interface ServerEntry {
@@ -511,7 +575,9 @@ export class Hg {
   }
 
   async getRepositoryRoot(path: string): Promise<string> {
-    const result = await this.exec(path, ['root']);
+    const result = await this.exec(path, ['root'], {
+      stdoutIsBinaryEncodedInWindows: true,
+    });
     return result.stdout.trim();
   }
 
@@ -519,7 +585,7 @@ export class Hg {
     cwd: string,
     args: string[],
     options: any = {},
-  ): Promise<IExecutionResult> {
+  ): Promise<IExecutionResult<string>> {
     options = { cwd, ...options };
     return await this._exec(args, options);
   }
@@ -544,10 +610,10 @@ export class Hg {
   private async _exec(
     args: string[],
     options: any = {},
-  ): Promise<IExecutionResult> {
+  ): Promise<IExecutionResult<string>> {
     const startTimeHR = process.hrtime();
 
-    let result: IExecutionResult;
+    let result: IExecutionResult<string>;
     // a server can only run commands in its own repository
     const entry = this.servers.get(options.cwd);
     if (entry && entry.server && !options.input) {
@@ -558,13 +624,27 @@ export class Hg {
         child.stdin.end(options.input, 'utf8');
       }
 
-      result = await exec(child);
+      const bufferResult = await exec(child);
+
+      if (options.log !== false && bufferResult.stderr.length > 0) {
+        this.log(`${bufferResult.stderr}\n`);
+      }
+
+      const stdoutEncoding =
+        isWindows && options.stdoutIsBinaryEncodedInWindows ? 'binary' : 'utf8';
+      result = {
+        exitCode: bufferResult.exitCode,
+        stdout: bufferResult.stdout.toString(stdoutEncoding),
+        stderr: bufferResult.stderr,
+      };
     }
 
     if (this.instrumentEnabled) {
       const durationHR = process.hrtime(startTimeHR);
       this.log(
-        `hg ${args.join(' ')}: ${Math.floor(msFromHighResTime(durationHR))}ms\n`,
+        `hg ${args.join(' ')}: ${Math.floor(
+          msFromHighResTime(durationHR),
+        )}ms\n`,
       );
     }
 
@@ -577,13 +657,19 @@ export class Hg {
         hgErrorCode = HgErrorCodes.NotAnHgRepository;
       } else if (/no such file/.test(result.stderr)) {
         hgErrorCode = HgErrorCodes.NoSuchFile;
+      } else if (/unknown command/.test(result.stderr)) {
+        hgErrorCode = HgErrorCodes.ExtensionMissing;
+        result.stderr = result.stderr.replace(
+          /.*(unknown command '.*?').*/s,
+          '$1',
+        );
       }
 
       if (options.logErrors !== false && result.stderr) {
-        this.log(`${result.stderr}\n`);
+        this.log(`${result.stdout}\n${result.stderr}\n`);
       }
 
-      return Promise.reject<IExecutionResult>(
+      return Promise.reject<IExecutionResult<string>>(
         new HgError({
           message: 'Failed to execute hg',
           stdout: result.stdout,
@@ -615,8 +701,9 @@ export class Hg {
       HGENCODING: 'utf-8', // allow user's env to overwrite this
       ...process.env,
       ...options.env,
+      HGPLAIN: '',
       VSCODE_HG_COMMAND: args[0],
-      LC_ALL: 'en_US',
+      LC_ALL: 'en_US.UTF-8',
       LANG: 'en_US.UTF-8',
     };
 
@@ -645,6 +732,19 @@ export interface Commit extends Revision {
   bookmarks: string[];
 }
 
+interface NativeCommit {
+  rev: number;
+  node: string;
+  branch: string;
+  phase: string;
+  user: string;
+  date: [number, number];
+  desc: string;
+  bookmarks: string[];
+  tags: string[];
+  parents: string[];
+}
+
 export interface CommitDetails extends Commit {
   files: IFileStatus[];
   parent1: Commit | undefined; // undefined for a root commit
@@ -666,7 +766,10 @@ export class Repository {
   }
 
   // TODO@Joao: rename to exec
-  async run(args: string[], options: any = {}): Promise<IExecutionResult> {
+  async run(
+    args: string[],
+    options: any = {},
+  ): Promise<IExecutionResult<string>> {
     return await this.hg.exec(this.repositoryRoot, args, options);
   }
 
@@ -681,8 +784,8 @@ export class Repository {
   async config(
     scope: string,
     key: string,
-    value: any,
-    options: any,
+    value: string,
+    options: any = {},
   ): Promise<string> {
     const args = ['config'];
 
@@ -704,7 +807,7 @@ export class Repository {
     const args = ['add'];
 
     if (paths && paths.length) {
-      args.push.apply(args, paths);
+      args.push(...paths);
     } else {
       // args.push('.');
     }
@@ -744,7 +847,7 @@ export class Repository {
 
   async unresolve(paths: string[]): Promise<void> {
     const args = ['resolve', '--unmark'];
-    args.push.apply(args, paths);
+    args.push(...paths);
 
     await this.run(args);
   }
@@ -756,6 +859,35 @@ export class Repository {
     }
     const result = await this.run(args, { logErrors: false });
     return result.stdout;
+  }
+
+  async catAsStream(relativePath: string, ref: string): Promise<Buffer> {
+    const args = ['cat', relativePath];
+    if (ref) {
+      args.push('-r', ref);
+    }
+    const child = this.stream(args);
+
+    if (!child.stdout) {
+      return Promise.reject<Buffer>("Can't open file from hg");
+    }
+
+    const { exitCode, stdout, stderr } = await exec(child);
+
+    if (exitCode) {
+      const err = new HgError({
+        message: 'Could not show object.',
+        exitCode,
+      });
+
+      if (/exists on disk, but not in/.test(stderr)) {
+        err.hgErrorCode = HgErrorCodes.NoSuchFile;
+      }
+
+      return Promise.reject<Buffer>(err);
+    }
+
+    return stdout;
   }
 
   async bookmark(
@@ -798,13 +930,21 @@ export class Repository {
 
   async commit(
     message: string,
-    opts: { addRemove?: boolean; fileList: string[] } = Object.create(null),
+    opts: {
+      addRemove?: boolean;
+      amend?: boolean;
+      fileList: string[];
+    } = Object.create(null),
   ): Promise<void> {
     const disposables: IDisposable[] = [];
     const args = ['commit'];
 
     if (opts.addRemove) {
       args.push('--addremove');
+    }
+
+    if (opts.amend) {
+      args.push('--amend');
     }
 
     if (opts.fileList && opts.fileList.length) {
@@ -860,10 +1000,10 @@ export class Repository {
     const pathsByGroup = groupBy(paths, (p) => path.dirname(p));
     const groups = Object.keys(pathsByGroup).map((k) => pathsByGroup[k]);
     const tasks = groups.map(
-      (paths) => () => this.run(['revert', '-C', '-r', '.'].concat(paths)),
-    ); // -C = no-backup, -r is required during a merge
+      (paths) => () => this.run(['revert', '-C', '-r', '.', ...paths]),
+    ); // -C = no-backup; -r is needed during a merge
 
-    for (let task of tasks) {
+    for (const task of tasks) {
       await task();
     }
   }
@@ -875,9 +1015,22 @@ export class Repository {
       (paths) => () => this.run(['forget'].concat(paths)),
     );
 
-    for (let task of tasks) {
+    for (const task of tasks) {
       await task();
     }
+  }
+
+  async purge(opts: PurgeOptions): Promise<void> {
+    const args = ['purge', '--config', 'extensions.purge='];
+
+    if (opts.paths && opts.paths.length) {
+      args.push(...opts.paths);
+    }
+    if (opts.all) {
+      args.push('--all');
+    }
+
+    await this.run(args);
   }
 
   async rollback(dryRun?: boolean): Promise<HgRollbackDetails> {
@@ -925,6 +1078,141 @@ export class Repository {
     }
   }
 
+  private async rebase(args: string[]): Promise<RebaseResult> {
+    try {
+      await this.run([
+        'rebase',
+        '--config',
+        'extensions.rebase=',
+        '--tool',
+        'internal:merge',
+        ...args,
+      ]);
+      return {
+        unresolvedCount: 0,
+      };
+    } catch (e) {
+      if (
+        e instanceof HgError &&
+        e.stdout &&
+        e.stdout.match(/nothing to rebase/)
+      ) {
+        e.hgErrorCode = HgErrorCodes.NothingToRebase;
+        throw e;
+      }
+
+      if (
+        e instanceof HgError &&
+        e.stderr &&
+        e.stderr.match(/no rebase in progress/)
+      ) {
+        e.hgErrorCode = HgErrorCodes.NoRebaseInProgress;
+      }
+
+      if (
+        e instanceof HgError &&
+        e.stderr &&
+        e.stderr.match(/untracked files in working directory differ/)
+      ) {
+        e.hgErrorCode = HgErrorCodes.UntrackedFilesDiffer;
+        e.hgFilenames = this.parseUntrackedFilenames(e.stderr);
+      }
+
+      if (e instanceof HgError && e.exitCode === 1) {
+        const match = (e.stdout || '').match(/(\d+) files unresolved/);
+        if (match) {
+          return {
+            unresolvedCount: parseInt(match[1]),
+          };
+        }
+      }
+
+      throw e;
+    }
+  }
+
+  async rebaseCurrentBranch(destination: string): Promise<RebaseResult> {
+    return this.rebase(['--base', '.', '--dest', destination]);
+  }
+
+  async rebaseAbort(): Promise<void> {
+    await this.rebase(['--abort']);
+  }
+
+  async rebaseContinue(): Promise<RebaseResult> {
+    return this.rebase(['--continue']);
+  }
+
+  async shelve(opts: ShelveOptions): Promise<void> {
+    const args = ['shelve', '--config', 'extensions.shelve='];
+    if (opts.name) {
+      args.push('--name', opts.name);
+    }
+
+    await this.run(args);
+  }
+
+  async getShelves(): Promise<Shelve[]> {
+    const result = await this.run(
+      ['shelve', '--config', 'extensions.shelve=', '--list', '--quiet'],
+      {
+        stdoutIsBinaryEncodedInWindows: true,
+      },
+    );
+    const shelves = result.stdout
+      .trim()
+      .split('\n')
+      .filter((l) => !!l)
+      .map((line) => ({ name: line }));
+    return shelves;
+  }
+
+  async unshelve(opts: UnshelveOptions): Promise<void> {
+    const args = [
+      'unshelve',
+      '--config',
+      'extensions.shelve=',
+      '--name',
+      opts.name,
+    ];
+    if (opts.keep) {
+      args.push('--keep');
+    }
+
+    try {
+      await this.run(args);
+    } catch (err) {
+      if (/unresolved conflicts/.test(err.stderr || '')) {
+        err.hgErrorCode = HgErrorCodes.ShelveConflict;
+      } else if (/abort: unshelve already in progress/.test(err.stderr || '')) {
+        err.hgErrorCode = HgErrorCodes.UnshelveInProgress;
+      }
+
+      throw err;
+    }
+  }
+
+  async unshelveAbort(): Promise<void> {
+    await this.run(['unshelve', '--config', 'extensions.shelve=', '--abort']);
+  }
+
+  async unshelveContinue(): Promise<void> {
+    await this.run([
+      'unshelve',
+      '--config',
+      'extensions.shelve=',
+      '--continue',
+    ]);
+  }
+
+  async move(src: Uri, dest: Uri, opts: MoveOptions): Promise<void> {
+    const args = ['move', src.fsPath, dest.fsPath];
+    if (opts.after) {
+      args.push('--after');
+    }
+    await this.run(args);
+  }
+
   async tryGetLastCommitDetails(): Promise<ICommitDetails> {
     try {
       return {
@@ -950,7 +1238,7 @@ export class Repository {
         return 0;
       }
 
-      if (/repository default(\-push)? not found!/.test(err.stderr || '')) {
+      if (/repository default(-push)? not found!/.test(err.stderr || '')) {
         err.hgErrorCode = HgErrorCodes.RepositoryDefaultNotFound;
       } else if (/repository is unrelated/.test(err.stderr || '')) {
         err.hgErrorCode = HgErrorCodes.RepositoryIsUnrelated;
@@ -1041,7 +1329,7 @@ export class Repository {
         return 0;
       }
 
-      if (/repository default(\-push)? not found!/.test(err.stderr || '')) {
+      if (/repository default(-push)? not found!/.test(err.stderr || '')) {
         err.hgErrorCode = HgErrorCodes.RepositoryDefaultNotFound;
       } else if (/abort/.test(err.stderr || '')) {
         err.hgErrorCode = HgErrorCodes.RemoteConnectionError;
@@ -1069,7 +1357,7 @@ export class Repository {
       .split('\n')
       .filter((line) => !!line)
       .map((line: string): string[] => {
-        const [revision, hash, tabDelimBookmarks] = line.split(':', 3);
+        const [_rev, _hash, tabDelimBookmarks] = line.split(':', 3);
         const bookmarks = tabDelimBookmarks
           ? tabDelimBookmarks.split('\t')
           : [];
@@ -1184,7 +1472,7 @@ export class Repository {
     return files;
   }
 
-  async merge(revQuery): Promise<IMergeResult> {
+  async merge(revQuery: string): Promise<IMergeResult> {
     try {
       await this.run(['merge', '-r', revQuery]);
       return {
@@ -1214,37 +1502,17 @@ export class Repository {
   }
 
   async getSummary(): Promise<IRepoStatus> {
-    const summaryResult = await this.run(['summary', '-q']);
-    const summary = summaryResult.stdout;
-    const lines = summary.trim().split('\n');
-    const parentLines = lines.filter((line) => line.startsWith('parent:'));
-    const parents = parentLines.length
-      ? this.parseParentLines(parentLines)
-      : [];
+    const parents = await this.getLogEntries({ revQuery: 'p1() + p2()' });
 
-    const commitLine = lines.filter((line) => line.startsWith('commit:'))[0];
-    if (commitLine) {
-      const isMerge = /\bmerge\b/.test(commitLine);
-      return { isMerge, parents };
-    }
-
-    return { isMerge: false, parents };
-  }
-
-  parseParentLines(parentLines: string[]): Ref[] {
-    // e.g. "parent: 44:2f88476fceca tip"
-    const refs: Ref[] = [];
-    for (const line of parentLines) {
-      const match = line.match(/^parent:\s+(\d+):([a-f0-9]+)/);
-      if (match) {
-        const [_, rev, hash] = match;
-        refs.push({
+    return {
+      isMerge: parents.length > 1,
+      parents: parents.map((p: Commit): Ref => {
+        return {
           type: RefType.Commit,
-          commit: hash,
-        });
-      }
-    }
-    return refs;
+          commit: p.hash.substr(0, 12),
+        };
+      }),
+    };
   }
 
   async getLastCommitMessage(): Promise<string> {
@@ -1271,7 +1539,9 @@ export class Repository {
       args.push('--change', `${revision}`);
     }
 
-    const executionResult = await this.run(args); // quiet, include renames/copies
+    const executionResult = await this.run(args, {
+      stdoutIsBinaryEncodedInWindows: true,
+    }); // quiet, include renames/copies
     const status = executionResult.stdout;
     return this.parseStatusLines(status);
   }
@@ -1351,17 +1621,14 @@ export class Repository {
     return activeBookmark;
   }
 
-  async getLogEntries({
+  private async getNativeCommits({
     revQuery,
     branch,
     filePaths,
     follow,
     limit,
-  }: LogEntryRepositoryOptions = {}): Promise<Commit[]> {
-    // Separated by \x1f, as names and messages can contain any printable character
-    //                       0=rev|1=hash|2=date       |3=author       |4=brnch |5=bkmarks (\t delim)  |6=commit message
-    const templateFormat = `{rev}\x1f{node}\x1f{date|hgdate}\x1f{author|person}\x1f{branch}\x1f{join(bookmarks,'\\t')}\x1f{sub('[\\n\\r]+',' ',desc)}\\n`;
-    const args = ['log', '-T', templateFormat];
+  }: LogEntryRepositoryOptions = {}): Promise<NativeCommit[]> {
+    const args = ['log', '-T', 'json'];
 
     if (revQuery) {
       args.push('-r', revQuery);
@@ -1384,33 +1651,54 @@ export class Repository {
     }
 
     const result = await this.run(args);
-    const logEntries = result.stdout
-      .trim()
-      .split('\n')
-      .filter((line) => !!line)
-      .map((line: string): Commit | null => {
-        const parts = line.split('\x1f');
-        const [revision, hash, hgDate, author, branch, tabDelimBookmarks] =
-          parts;
-        const message = parts.slice(6).join('\x1f');
-        const bookmarks = tabDelimBookmarks
-          ? tabDelimBookmarks.split('\t')
-          : [];
-        const [unixDateSeconds, _] = hgDate
-          .split(' ')
-          .map((part) => parseFloat(part));
-        return {
-          revision: parseInt(revision),
-          date: new Date(unixDateSeconds * 1e3),
-          hash,
-          branch,
-          message,
-          author,
-          bookmarks,
-        };
-      })
-      .filter((ref) => !!ref) as Commit[];
-    return logEntries;
+    return JSON.parse(result.stdout.trim()) as NativeCommit[];
+  }
+
+  async getLogEntries(
+    options: LogEntryRepositoryOptions = {},
+  ): Promise<Commit[]> {
+    const nativeCommits = await this.getNativeCommits(options);
+
+    return nativeCommits.map((commit: NativeCommit): Commit => {
+      return {
+        revision: commit.rev,
+        date: new Date(commit.date[0] * 1000),
+        hash: commit.node,
+        branch: commit.branch,
+        message: commit.desc,
+        author: commit.user,
+        bookmarks: commit.bookmarks,
+      } as Commit;
+    });
+  }
+
+  async annotate(filePath: string, rev?: string): Promise<ILineAnnotation[]> {
+    const templateFields = [
+      'short(node)',
+      'shortdate(date)',
+      'person(author)',
+      'firstline(desc)',
+    ];
+    const args = [
+      'annotate',
+      '-T',
+      `"{lines % '{${templateFields.join('}|{')}}\\n'}"`,
+      filePath,
+    ];
+    if (rev) {
+      args.push('-r', rev);
+    }
+    const annotateResult = await this.run(args);
+    const lines = annotateResult.stdout.trim().split('\n');
+    return lines.map((annotation) => {
+      const components = annotation.split('|', templateFields.length);
+      return {
+        hash: components[0],
+        date: new Date(components[1]),
+        user: components[2],
+        description: components[3],
+      } as ILineAnnotation;
+    });
   }
 
   async getParents(revision?: string): Promise<Commit[]> {
@@ -1420,10 +1708,18 @@ export class Repository {
   async getHeads(options?: {
     branch?: string;
     excludeSelf?: boolean;
+    excludeSecret?: boolean;
   }): Promise<Commit[]> {
-    const except = options && options.excludeSelf ? ' - .' : '';
-    const revQuery = `head() and not closed()${except}`;
-    return this.getLogEntries({ revQuery, branch: options && options.branch });
+    const excludeSelf = options && options.excludeSelf ? ' - .' : '';
+    const heads =
+      options && options.excludeSecret
+        ? 'heads(all() and not secret())'
+        : 'head()';
+    const revQuery = `${heads} and not closed()${excludeSelf}`;
+    return this.getLogEntries({
+      revQuery,
+      branch: options && options.branch,
+    });
   }
 
   async getTags(): Promise<Ref[]> {
@@ -1433,9 +1729,13 @@ export class Repository {
       .split('\n')
       .filter((line) => !!line)
       .map((line: string): Ref | null => {
-        let match = line.match(/^(.*?)\s+(\d+):([A-Fa-f0-9]+)$/);
+        const match = line.match(/^(.*?)\s+(\d+):([A-Fa-f0-9]+)$/);
         if (match) {
-          return { name: match[1], commit: match[3], type: RefType.Tag };
+          return {
+            name: match[1],
+            commit: match[3],
+            type: RefType.Tag,
+          };
         }
         return null;
       })
@@ -1451,11 +1751,15 @@ export class Repository {
       .split('\n')
       .filter((line) => !!line)
       .map((line: string): Ref | null => {
-        let match = line.match(
+        const match = line.match(
           /^(.*?)\s+(\d+):([A-Fa-f0-9]+)(\s+\(inactive\))?$/,
         );
         if (match) {
-          return { name: match[1], commit: match[3], type: RefType.Branch };
+          return {
+            name: match[1],
+            commit: match[3],
+            type: RefType.Branch,
+          };
         }
         return null;
       })
@@ -1464,13 +1768,53 @@ export class Repository {
     return branchRefs;
   }
 
+  async getDraftHeads(opts: GetRefsOptions): Promise<Ref[]> {
+    const draftHeads = await this.getNativeCommits({
+      revQuery: 'head() and draft()',
+    });
+
+    return draftHeads
+      .filter(
+        (c) =>
+          (!opts.excludeTags || c.tags.length === 0) &&
+          (!opts.excludeBookmarks || c.bookmarks.length === 0),
+      )
+      .map((c) => {
+        return {
+          type: RefType.Commit,
+          commit: c.node.substr(0, 12),
+        };
+      });
+  }
+
+  async getPublicTip(opts: GetRefsOptions): Promise<Ref[]> {
+    const maxPublic = await this.getNativeCommits({
+      revQuery: 'max(public())',
+      limit: 1,
+    });
+
+    return maxPublic
+      .filter(
+        (c) =>
+          (!opts.excludeTags || c.tags.length === 0) &&
+          (!opts.excludeBookmarks || c.bookmarks.length === 0),
+      )
+      .map((c) => {
+        return {
+          name: 'public tip',
+          type: RefType.Commit,
+          commit: c.node.substr(0, 12),
+        };
+      });
+  }
+
   async getBookmarks(): Promise<Bookmark[]> {
     const bookmarksResult = await this.run(['bookmarks']);
     const bookmarkRefs = bookmarksResult.stdout
       .split('\n')
       .filter((line) => !!line)
       .map((line: string): Bookmark | null => {
-        let match = line.match(/^.(.).(.*?)\s+(\d+):([A-Fa-f0-9]+)$/);
+        const match = line.match(/^.(.).(.*?)\s+(\d+):([A-Fa-f0-9]+)$/);
         if (match) {
           return {
             name: match[2],
@@ -1493,7 +1837,7 @@ export class Repository {
       .split('\n')
       .filter((line) => !!line)
       .map((line: string): Path | null => {
-        let match = line.match(/^(\S+)\s*=\s*(.*)$/);
+        const match = line.match(/^(\S+)\s*=\s*(.*)$/);
         if (match) {
           return { name: match[1], url: match[2] };
         }

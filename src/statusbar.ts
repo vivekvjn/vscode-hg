@@ -4,14 +4,12 @@
  *  Licensed under the MIT License. See LICENSE.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Disposable, Command, EventEmitter, Event, workspace } from 'vscode';
+import { Disposable, Command, EventEmitter, Event } from 'vscode';
 import { RefType, Ref, Bookmark, IRepoStatus } from './hg';
-import { Model } from './model';
 import { anyEvent, dispose } from './util';
 import { AutoInOutStatuses, AutoInOutState } from './autoinout';
 import * as nls from 'vscode-nls';
 import typedConfig from './config';
-import { activate } from './main';
 import { Repository, Operation } from './repository';
 
 const localize = nls.loadMessageBundle();
@@ -51,7 +49,10 @@ class ScopeStatusBar {
 
     if (useBookmarks) {
       if (activeBookmark) {
-        return { ref: activeBookmark, icon: mergeIcon || '$(bookmark)' };
+        return {
+          ref: activeBookmark,
+          icon: mergeIcon || '$(bookmark)',
+        };
       } else if (repoStatus) {
         return {
           ref: repoStatus.parents[0],
@@ -208,7 +209,11 @@ class SyncStatusBar {
             status: AutoInOutStatuses.Enabled,
           };
         } else {
-          return { icon: '', message: '', status: AutoInOutStatuses.Enabled };
+          return {
+            icon: '',
+            message: '',
+            status: AutoInOutStatuses.Enabled,
+          };
         }
 
       case AutoInOutStatuses.Error:
@@ -221,7 +226,7 @@ class SyncStatusBar {
         };
 
       case AutoInOutStatuses.Disabled:
-      default:
+      default: {
         const message = refName
           ? localize('pull scoped', 'Pull ({0} only)', refName)
           : localize('pull', 'Pull');
@@ -230,6 +235,7 @@ class SyncStatusBar {
           message,
           status: AutoInOutStatuses.Disabled,
         };
+      }
     }
   }
 
@@ -242,12 +248,12 @@ class SyncStatusBar {
     const { bookmark, branch } = this.state;
     const useBookmarks = typedConfig.useBookmarks;
     const scopeName = useBookmarks ? pushPullBookmarkName : pushPullBranchName;
-    let autoInOut = this.describeAutoInOutStatus(scopeName);
+    const autoInOut = this.describeAutoInOutStatus(scopeName);
     let icon = autoInOut.icon;
     let text = '';
     let command = 'hg.pull';
     let tooltip = autoInOut.message;
-    let syncCounts = this.state.syncCounts;
+    const syncCounts = this.state.syncCounts;
     let plural = '';
 
     if ((branch && !useBookmarks) || (bookmark && useBookmarks)) {

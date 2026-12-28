@@ -5,23 +5,21 @@ import {
   Event,
   scm,
   SourceControl,
-  SourceControlInputBox,
-  SourceControlResourceGroup,
   SourceControlResourceState,
   SourceControlResourceDecorations,
   Disposable,
   ProgressLocation,
   window,
   workspace,
-  WorkspaceEdit,
-  ThemeColor,
   commands,
+  QuickDiffProvider,
+  FileRenameEvent,
 } from 'vscode';
 import {
   Repository as BaseRepository,
   Ref,
   Commit,
-  RefType,
+  Shelve,
   HgError,
   Bookmark,
   IRepoStatus,
@@ -30,9 +28,16 @@ import {
   PushOptions,
   HgErrorCodes,
   IMergeResult,
+  RebaseResult,
   CommitDetails,
   LogEntryRepositoryOptions,
   HgRollbackDetails,
+  ShelveOptions,
+  UnshelveOptions,
+  GetRefsOptions,
+  RefType,
+  MoveOptions,
+  ILineAnnotation,
 } from './hg';
 import {
   anyEvent,
@@ -75,13 +80,12 @@ import {
   interaction,
   PushCreatesNewHeadAction,
 } from './interaction';
-import { exists } from 'fs';
 import { toHgUri } from './uri';
 
 const timeout = (millis: number) => new Promise((c) => setTimeout(c, millis));
 
 const localize = nls.loadMessageBundle();
-const iconsRootPath = path.join(path.dirname(__dirname), 'resources', 'icons');
+const iconsRootPath = path.join(__dirname, '..', 'resources', 'icons');
 
 type BadgeOptions = 'off' | 'all' | 'tracked';
 
@@ -261,38 +265,42 @@ export class Resource implements SourceControlResourceState {
 }
 
 export const enum Operation {
-  Status = 1 << 0,
-  Add = 1 << 1,
-  RevertFiles = 1 << 2,
-  Commit = 1 << 3,
-  Clean = 1 << 4,
-  Branch = 1 << 5,
-  Update = 1 << 6,
-  Rollback = 1 << 7,
-  RollbackDryRun = 1 << 8,
-  // CountIncoming = 1 << 8,
-  Pull = 1 << 9,
-  Push = 1 << 10,
-  Sync = 1 << 11,
-  Init = 1 << 12,
-  Show = 1 << 13,
-  Stage = 1 << 14,
-  GetCommitTemplate = 1 << 15,
-  // CountOutgoing = 1 << 16,
-  Resolve = 1 << 17,
-  Unresolve = 1 << 18,
-  Parents = 1 << 19,
-  Forget = 1 << 20,
-  Merge = 1 << 21,
-  AddRemove = 1 << 22,
-  SetBookmark = 1 << 23,
-  RemoveBookmark = 1 << 24,
+  Status = 'Status',
+  Add = 'Add',
+  Annotate = 'Annotate',
+  Commit = 'Commit',
+  Clean = 'Clean',
+  Branch = 'Branch',
+  Update = 'Update',
+  Rollback = 'Rollback',
+  RollbackDryRun = 'RollbackDryRun',
+  Pull = 'Pull',
+  Push = 'Push',
+  Show = 'Show',
+  Stage = 'Stage',
+  GetCommitTemplate = 'GetCommitTemplate',
+  Resolve = 'Resolve',
+  Unresolve = 'Unresolve',
+  Forget = 'Forget',
+  Merge = 'Merge',
+  Move = 'Move',
+  AddRemove = 'AddRemove',
+  SetBookmark = 'SetBookmark',
+  RemoveBookmark = 'RemoveBookmark',
+  Shelve = 'Shelve',
+  UnshelveContinue = 'UnshelveContinue',
+  UnshelveAbort = 'UnshelveAbort',
+  Rebase = 'Rebase',
+  RebaseContinue = 'RebaseContinue',
+  RebaseAbort = 'RebaseAbort',
 }
 
 function isReadOnly(operation: Operation): boolean {
   switch (operation) {
-    case Operation.Show:
+    case Operation.Annotate:
     case Operation.GetCommitTemplate:
+    case Operation.Show:
+    case Operation.RollbackDryRun:
       return true;
     default:
       return false;
@@ -305,24 +313,36 @@ export interface Operations {
 }
 
 class OperationsImpl implements Operations {
-  constructor(private readonly operations: number = 0) {
-    // noop
+  private operations = new Map<Operation, number>();
+
+  start(operation: Operation): void {
+    this.operations.set(operation, (this.operations.get(operation) || 0) + 1);
   }
 
-  start(operation: Operation): OperationsImpl {
-    return new OperationsImpl(this.operations | operation);
-  }
+  end(operation: Operation): void {
+    const count = (this.operations.get(operation) || 0) - 1;
 
-  end(operation: Operation): OperationsImpl {
-    return new OperationsImpl(this.operations & ~operation);
+    if (count <= 0) {
+      this.operations.delete(operation);
+    } else {
+      this.operations.set(operation, count);
+    }
   }
 
   isRunning(operation: Operation): boolean {
-    return (this.operations & operation) !== 0;
+    return this.operations.has(operation);
   }
 
   isIdle(): boolean {
-    return this.operations === 0;
+    const operations = this.operations.keys();
+
+    for (const operation of operations) {
+      if (!isReadOnly(operation)) {
+        return false;
+      }
+    }
+
+    return true;
   }
 }
 
@@ -334,10 +354,11 @@ export const enum CommitScope {
 }
 
 export interface CommitOptions {
-  scope: CommitScope;
+  scope?: CommitScope;
+  amend?: boolean;
 }
 
-export class Repository implements IDisposable {
+export class Repository implements IDisposable, QuickDiffProvider {
   private _onDidChangeRepository = new EventEmitter<Uri>();
   readonly onDidChangeRepository: Event<Uri> =
     this._onDidChangeRepository.event;
@@ -393,7 +414,7 @@ export class Repository implements IDisposable {
   }
 
   private _lastPushPath: string | undefined;
-  get lastPushPath() {
+  get lastPushPath(): string | undefined {
     return this._lastPushPath;
   }
 
@@ -412,6 +433,33 @@ export class Repository implements IDisposable {
   }
   get untrackedGroup(): UntrackedGroup {
     return this._groups.untracked;
+  }
+
+  get head(): Ref | undefined {
+    const useBookmarks = typedConfig.useBookmarks;
+    return useBookmarks ? this.activeBookmark : this.currentBranch;
+  }
+
+  get headShortName(): string | undefined {
+    const head = this.head;
+
+    if (!head) {
+      return;
+    }
+
+    if (head.name) {
+      return head.name;
+    }
+    const tag = this.refs.filter(
+      (iref) => iref.type === RefType.Tag && iref.commit === head.commit,
+    )[0];
+    const tagName = tag && tag.name;
+
+    if (tagName) {
+      return tagName;
+    }
+
+    return (head.commit || '').substr(0, 8);
   }
 
   private _currentBranch: Ref | undefined;
@@ -452,11 +500,11 @@ export class Repository implements IDisposable {
   private _autoInOutState: AutoInOutState = {
     status: AutoInOutStatuses.Disabled,
   };
-  get autoInOutState() {
+  get autoInOutState(): AutoInOutState {
     return this._autoInOutState;
   }
 
-  public changeAutoInoutState(state: Partial<AutoInOutState>) {
+  public changeAutoInoutState(state: Partial<AutoInOutState>): void {
     this._autoInOutState = {
       ...this._autoInOutState,
       ...state,
@@ -468,7 +516,7 @@ export class Repository implements IDisposable {
     return path.basename(this.repository.root);
   }
 
-  get isClean() {
+  get isClean(): boolean {
     const groups = [
       this.workingDirectoryGroup,
       this.mergeGroup,
@@ -511,20 +559,23 @@ export class Repository implements IDisposable {
   constructor(private readonly repository: BaseRepository) {
     this.updateRepositoryPaths();
 
-    const fsWatcher = workspace.createFileSystemWatcher('**');
-    this.disposables.push(fsWatcher);
+    const workspaceWatcher = workspace.createFileSystemWatcher('**');
+    this.disposables.push(workspaceWatcher);
 
-    const onWorkspaceChange = anyEvent(
-      fsWatcher.onDidChange,
-      fsWatcher.onDidCreate,
-      fsWatcher.onDidDelete,
+    const onWorkspaceFileChange = anyEvent(
+      workspaceWatcher.onDidChange,
+      workspaceWatcher.onDidCreate,
+      workspaceWatcher.onDidDelete,
     );
-    const onRepositoryChange = filterEvent(onWorkspaceChange, (uri) =>
-      isSameOrInside(repository.root, uri.fsPath),
+    const onWorkspaceRepositoryFileChange = filterEvent(
+      onWorkspaceFileChange,
+      (uri) => isSameOrInside(repository.root, uri.fsPath),
     );
     const onRelevantRepositoryChange = filterEvent(
-      onRepositoryChange,
-      (uri) => !/\/\.hg\/(\w?lock.*|.*\.log([-\.]\w+)?)$/.test(uri.path),
+      onWorkspaceRepositoryFileChange,
+      (uri) =>
+        !/\/\.hg$/.test(uri.path) &&
+        !/\/\.hg\/(\w?lock.*|.*\.log([-.]\w+~?)?)$/.test(uri.path),
     );
     onRelevantRepositoryChange(this.onFSChange, this, this.disposables);
 
@@ -541,16 +592,19 @@ export class Repository implements IDisposable {
     );
     onHgrcChange(this.onHgrcChange, this, this.disposables);
 
+    this.disposables.push(workspace.onDidRenameFiles(this.onFileRename, this));
+
     this._sourceControl = scm.createSourceControl(
       'hg',
       'Hg',
-      Uri.parse(repository.root),
+      Uri.file(repository.root),
     );
     this.disposables.push(this._sourceControl);
 
     this._sourceControl.acceptInputCommand = {
       command: 'hg.commitWithInput',
       title: localize('commit', 'Commit'),
+      arguments: [this._sourceControl],
     };
     this._sourceControl.quickDiffProvider = this;
 
@@ -582,7 +636,7 @@ export class Repository implements IDisposable {
 
     // As a mitigation for extensions like ESLint showing warnings and errors
     // for hg URIs, let's change the file extension of these uris to .hg.
-    return toHgUri(uri, '', true);
+    return toHgUri(uri, '.', true);
   }
 
   @throttle
@@ -590,7 +644,7 @@ export class Repository implements IDisposable {
     await this.run(Operation.Status);
   }
 
-  private onFSChange(uri: Uri): void {
+  private onFSChange(_uri: Uri): void {
     if (!typedConfig.autoRefresh) {
       return;
     }
@@ -635,7 +689,7 @@ export class Repository implements IDisposable {
   }
 
   @debounce(1000)
-  private onHgrcChange(uri: Uri): void {
+  private onHgrcChange(_uri: Uri): void {
     this._onDidChangeHgrc.fire();
     if (typedConfig.commandMode === 'server') {
       this.repository.hg.onConfigurationChange(true);
@@ -692,7 +746,7 @@ export class Repository implements IDisposable {
         resources = this._groups.working.resources;
       }
 
-      const [missingAndAddedResources, otherResources] = partition(
+      const [missingAndAddedResources, _otherResources] = partition(
         resources,
         (r) => r.status === Status.MISSING || r.status === Status.ADDED,
       );
@@ -740,7 +794,7 @@ export class Repository implements IDisposable {
   public mapFileUriToWorkspaceRelativePath(fileUri: Uri): string {
     const relativePath = path
       .relative(this.repository.root, fileUri.fsPath)
-      .replace(/[\/\\]/g, path.sep);
+      .replace(/[/\\]/g, path.sep);
     return relativePath;
   }
 
@@ -751,7 +805,7 @@ export class Repository implements IDisposable {
     const fsPath = path.join(this.repository.root, repoRelativeFilepath);
     const relativePath = path
       .relative(this.repository.root, fsPath)
-      .replace(/[\/\\]/g, path.sep);
+      .replace(/[/\\]/g, path.sep);
     return relativePath;
   }
 
@@ -799,7 +853,7 @@ export class Repository implements IDisposable {
         opts.scope === CommitScope.CHANGES ||
         opts.scope === CommitScope.STAGED_CHANGES
       ) {
-        let selectedResources =
+        const selectedResources =
           opts.scope === CommitScope.STAGED_CHANGES
             ? this.stagingGroup.resources
             : this.workingDirectoryGroup.resources;
@@ -810,13 +864,13 @@ export class Repository implements IDisposable {
       }
 
       await this.repository.commit(message, {
+        amend: opts.amend,
         addRemove: opts.scope === CommitScope.ALL_WITH_ADD_REMOVE,
         fileList,
       });
     });
   }
 
-  /** Discard everything. During a merge this abandons the merge. */
   async cleanAll(): Promise<void> {
     const parents = await this.getParents();
     if (parents.length > 1) {
@@ -829,12 +883,12 @@ export class Repository implements IDisposable {
 
   @sequentialize
   async clean(...uris: Uri[]): Promise<void> {
-    let resources = this.mapResources(uris);
+    const resources = this.mapResources(uris);
     await this.run(Operation.Clean, async () => {
       const toRevert: string[] = [];
       const toForget: string[] = [];
 
-      for (let r of resources) {
+      for (const r of resources) {
         switch (r.status) {
           case Status.UNTRACKED:
           case Status.IGNORED:
@@ -847,6 +901,7 @@ export class Repository implements IDisposable {
           case Status.DELETED:
           case Status.MISSING:
           case Status.MODIFIED:
+          case Status.RENAMED:
           default:
             toRevert.push(this.mapResourceToRepoRelativePath(r));
             break;
@@ -865,6 +920,22 @@ export class Repository implements IDisposable {
 
       await Promise.all(promises);
     });
+  }
+
+  @sequentialize
+  async purge(...uris: Uri[]): Promise<void> {
+    const resources = this.mapResources(uris);
+    const relativePaths: string[] = resources.map((r) =>
+      this.mapResourceToRepoRelativePath(r),
+    );
+    await this.run(Operation.Clean, () =>
+      this.repository.purge({ paths: relativePaths }),
+    );
+  }
+
+  @throttle
+  async purgeAll(): Promise<void> {
+    await this.run(Operation.Clean, () => this.repository.purge({ all: true }));
   }
 
   @sequentialize
@@ -1035,8 +1106,8 @@ export class Repository implements IDisposable {
 
   async countIncomingOutgoingAfterDelay(
     expectedDeltas?: { incoming: number; outgoing: number },
-    delayMillis: number = 3000,
-  ) {
+    delayMillis = 3000,
+  ): Promise<void> {
     try {
       await Promise.all([
         this.countIncomingAfterDelay(
@@ -1069,55 +1140,47 @@ export class Repository implements IDisposable {
   }
 
   async countIncomingAfterDelay(
-    expectedDelta: number = 0,
-    delayMillis: number = 3000,
+    expectedDelta = 0,
+    delayMillis = 3000,
   ): Promise<void> {
-    try {
-      // immediate UI update with expected
-      if (expectedDelta) {
-        this._syncCounts.incoming = Math.max(
-          0,
-          this._syncCounts.incoming + expectedDelta,
-        );
-        this._onDidChangeInOutState.fire();
-      }
-
-      // then confirm after delay
-      if (delayMillis) {
-        await delay(delayMillis);
-      }
-      const options: SyncOptions = await this.createSyncOptions();
-      this._syncCounts.incoming = await this.repository.countIncoming(options);
+    // immediate UI update with expected
+    if (expectedDelta) {
+      this._syncCounts.incoming = Math.max(
+        0,
+        this._syncCounts.incoming + expectedDelta,
+      );
       this._onDidChangeInOutState.fire();
-    } catch (e) {
-      throw e;
     }
+
+    // then confirm after delay
+    if (delayMillis) {
+      await delay(delayMillis);
+    }
+    const options: SyncOptions = await this.createSyncOptions();
+    this._syncCounts.incoming = await this.repository.countIncoming(options);
+    this._onDidChangeInOutState.fire();
   }
 
   async countOutgoingAfterDelay(
-    expectedDelta: number = 0,
-    delayMillis: number = 3000,
+    expectedDelta = 0,
+    delayMillis = 3000,
   ): Promise<void> {
-    try {
-      // immediate UI update with expected
-      if (expectedDelta) {
-        this._syncCounts.outgoing = Math.max(
-          0,
-          this._syncCounts.outgoing + expectedDelta,
-        );
-        this._onDidChangeInOutState.fire();
-      }
-
-      // then confirm after delay
-      if (delayMillis) {
-        await delay(delayMillis);
-      }
-      const options: SyncOptions = await this.createSyncOptions();
-      this._syncCounts.outgoing = await this.repository.countOutgoing(options);
+    // immediate UI update with expected
+    if (expectedDelta) {
+      this._syncCounts.outgoing = Math.max(
+        0,
+        this._syncCounts.outgoing + expectedDelta,
+      );
       this._onDidChangeInOutState.fire();
-    } catch (e) {
-      throw e;
     }
+
+    // then confirm after delay
+    if (delayMillis) {
+      await delay(delayMillis);
+    }
+    const options: SyncOptions = await this.createSyncOptions();
+    this._syncCounts.outgoing = await this.repository.countOutgoing(options);
+    this._onDidChangeInOutState.fire();
   }
 
   @sequentialize
@@ -1143,55 +1206,58 @@ export class Repository implements IDisposable {
 
   @sequentialize
   async push(path: string | undefined, options: PushOptions): Promise<void> {
-    await this.run(Operation.Push, () => this.doPush(path, options));
+    return this.doPush(path, options);
   }
 
-  // Calls itself to retry. It can't go through push(), which would queue the
-  // retry behind the push that is waiting for it.
   private async doPush(
     path: string | undefined,
     options: PushOptions,
   ): Promise<void> {
-    try {
-      this._lastPushPath = path;
-      await this.repository.push(path, options);
-    } catch (e) {
-      if (
-        e instanceof HgError &&
-        e.hgErrorCode === HgErrorCodes.DefaultRepositoryNotConfigured
-      ) {
-        const action = await interaction.warnDefaultRepositoryNotConfigured();
-        if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
-          commands.executeCommand('hg.openhgrc');
-        }
-        return;
-      } else if (
-        e instanceof HgError &&
-        e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteHead
-      ) {
-        const action = await interaction.warnPushCreatesNewHead();
-        if (action === PushCreatesNewHeadAction.Pull) {
-          commands.executeCommand('hg.pull');
-        }
-        return;
-      } else if (
-        e instanceof HgError &&
-        e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteBranches
-      ) {
-        const allow = await interaction.warnPushCreatesNewBranchesAllow();
-        if (allow) {
-          return this.doPush(path, { ...options, allowPushNewBranches: true });
+    return await this.run(Operation.Push, async () => {
+      try {
+        this._lastPushPath = path;
+        await this.repository.push(path, options);
+      } catch (e) {
+        if (
+          e instanceof HgError &&
+          e.hgErrorCode === HgErrorCodes.DefaultRepositoryNotConfigured
+        ) {
+          const action = await interaction.warnDefaultRepositoryNotConfigured();
+          if (action === DefaultRepoNotConfiguredAction.OpenHGRC) {
+            commands.executeCommand('hg.openhgrc');
+          }
+          return;
+        } else if (
+          e instanceof HgError &&
+          e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteHead
+        ) {
+          const action = await interaction.warnPushCreatesNewHead();
+          if (action === PushCreatesNewHeadAction.Pull) {
+            commands.executeCommand('hg.pull');
+          }
+          return;
+        } else if (
+          e instanceof HgError &&
+          e.hgErrorCode === HgErrorCodes.PushCreatesNewRemoteBranches
+        ) {
+          const allow = await interaction.warnPushCreatesNewBranchesAllow();
+          if (allow) {
+            return this.doPush(path, {
+              ...options,
+              allowPushNewBranches: true,
+            });
+          }
+
+          return;
         }
 
-        return;
+        throw e;
       }
-
-      throw e;
-    }
+    });
   }
 
   @sequentialize
-  merge(revQuery): Promise<IMergeResult> {
+  merge(revQuery: string): Promise<IMergeResult> {
     return this.run(Operation.Merge, async () => {
       try {
         return await this.repository.merge(revQuery);
@@ -1217,9 +1283,72 @@ export class Repository implements IDisposable {
     return true;
   }
 
+  async rebaseCurrentBranch(destination: string): Promise<RebaseResult> {
+    return this.run(Operation.Rebase, async () => {
+      try {
+        return await this.repository.rebaseCurrentBranch(destination);
+      } catch (e) {
+        if (
+          e instanceof HgError &&
+          e.hgErrorCode === HgErrorCodes.UntrackedFilesDiffer &&
+          e.hgFilenames
+        ) {
+          e.hgFilenames = e.hgFilenames.map((filename) =>
+            this.mapRepositoryRelativePathToWorkspaceRelativePath(filename),
+          );
+        }
+        throw e;
+      }
+    });
+  }
+
+  async rebaseAbort(): Promise<void> {
+    await this.run(
+      Operation.RebaseAbort,
+      async () => await this.repository.rebaseAbort(),
+    );
+  }
+
+  async rebaseContinue(): Promise<void> {
+    await this.run(
+      Operation.RebaseContinue,
+      async () => await this.repository.rebaseContinue(),
+    );
+  }
+
+  async shelve(options: ShelveOptions): Promise<void> {
+    return await this.run(Operation.Shelve, () =>
+      this.repository.shelve(options),
+    );
+  }
+
+  async unshelve(options: UnshelveOptions): Promise<void> {
+    return await this.run(Operation.Shelve, () =>
+      this.repository.unshelve(options),
+    );
+  }
+
+  async unshelveAbort(): Promise<void> {
+    await this.run(
+      Operation.UnshelveAbort,
+      async () => await this.repository.unshelveAbort(),
+    );
+  }
+
+  async unshelveContinue(): Promise<void> {
+    await this.run(
+      Operation.UnshelveContinue,
+      async () => await this.repository.unshelveContinue(),
+    );
+  }
+
+  async getShelves(): Promise<Shelve[]> {
+    return await this.repository.getShelves();
+  }
+
   async show(ref: string, filePath: string): Promise<string> {
     // TODO@Joao: should we make this a general concept?
-    //await this.whenIdleAndFocused();
+    await this.whenIdleAndFocused();
 
     return await this.run(Operation.Show, async () => {
       const relativePath = path
@@ -1244,6 +1373,26 @@ export class Repository implements IDisposable {
     });
   }
 
+  async move(
+    files: readonly { oldUri: Uri; newUri: Uri }[],
+    options: MoveOptions,
+  ): Promise<void> {
+    return await this.run(Operation.Move, async () => {
+      for (const { oldUri, newUri } of files) {
+        await this.repository.move(oldUri, newUri, options);
+      }
+    });
+  }
+
+  async showAsStream(ref: string, filePath: string): Promise<Buffer> {
+    return this.run(Operation.Show, () => {
+      const relativePath = path
+        .relative(this.repository.root, filePath)
+        .replace(/\\/g, '/');
+      return this.repository.catAsStream(relativePath, ref);
+    });
+  }
+
   private async run<T>(
     operation: Operation,
     runOperation: () => Promise<T> = () => Promise.resolve<any>(null),
@@ -1255,7 +1404,7 @@ export class Repository implements IDisposable {
     return window.withProgress(
       { location: ProgressLocation.SourceControl },
       async () => {
-        this._operations = this._operations.start(operation);
+        this._operations.start(operation);
         this._onRunOperation.fire(operation);
 
         try {
@@ -1269,17 +1418,11 @@ export class Repository implements IDisposable {
         } catch (err) {
           if (err.hgErrorCode === HgErrorCodes.NotAnHgRepository) {
             this.state = RepositoryState.Disposed;
-
-            // const disposables: Disposable[] = [];
-            // this.onWorkspaceChange(this.onFSChange, this, disposables);
-            // this.repositoryDisposable = combinedDisposable(disposables);
-
-            // this.state = State.NotAnHgRepository;
           }
 
           throw err;
         } finally {
-          this._operations = this._operations.end(operation);
+          this._operations.end(operation);
           this._onDidRunOperation.fire(operation);
         }
       },
@@ -1291,6 +1434,20 @@ export class Repository implements IDisposable {
       this._paths = await this.repository.getPaths();
     } catch (e) {
       // noop
+    }
+  }
+
+  private async onFileRename(e: FileRenameEvent) {
+    const files = e.files.filter(
+      ({ oldUri, newUri }) =>
+        this.repositoryContains(oldUri) && this.repositoryContains(newUri),
+    );
+    for (const file of files) {
+      try {
+        await this.move([file], { after: true });
+      } catch (e) {
+        // hg has logged the reason, for example that the file isn't tracked
+      }
     }
   }
 
@@ -1306,18 +1463,48 @@ export class Repository implements IDisposable {
     return [];
   }
 
-  @throttle
-  public async getRefs(): Promise<Ref[]> {
-    if (typedConfig.useBookmarks) {
-      const bookmarks = await this.repository.getBookmarks();
-      return bookmarks;
+  @sequentialize
+  public async getUpdateCandidates(
+    useBookmarks: boolean,
+    uncleanBookmarks?: boolean,
+  ): Promise<Ref[]> {
+    if (useBookmarks) {
+      // bookmarks
+      if (uncleanBookmarks) {
+        // unclean: only allow bookmarks already on the parents
+        const [bookmarks, parents] = await Promise.all([
+          this.repository.getBookmarks(),
+          this.repository.getParents(),
+        ]);
+        return bookmarks.filter((b) =>
+          parents.some((p) => p.hash.startsWith(b.commit!)),
+        );
+      } else {
+        // clean: allow all bookmarks and other commits
+        const opts = { excludeBookmarks: true } as GetRefsOptions;
+        const [bookmarks, maxPublic, draftHeads] = await Promise.all([
+          this.repository.getBookmarks(),
+          this.repository.getPublicTip(opts),
+          this.repository.getDraftHeads(opts),
+        ]);
+        return [...bookmarks, ...maxPublic, ...draftHeads];
+      }
     } else {
-      const [branches, tags] = await Promise.all([
+      // branches/tags
+      const opts = { excludeTags: true } as GetRefsOptions;
+      const [branches, tags, maxPublic, draftHeads] = await Promise.all([
         this.repository.getBranches(),
         this.repository.getTags(),
+        this.repository.getPublicTip(opts),
+        this.repository.getDraftHeads(opts),
       ]);
-      return [...branches, ...tags];
+      return [...branches, ...tags, ...maxPublic, ...draftHeads];
     }
+  }
+
+  @throttle
+  public async getBookmarks(): Promise<Bookmark[]> {
+    return this.repository.getBookmarks();
   }
 
   @sequentialize
@@ -1329,7 +1516,10 @@ export class Repository implements IDisposable {
   public async getBranchNamesWithMultipleHeads(
     branch?: string,
   ): Promise<string[]> {
-    const allHeads = await this.repository.getHeads({ branch });
+    const allHeads = await this.repository.getHeads({
+      branch,
+      excludeSecret: true,
+    });
     const multiHeadBranches: string[] = [];
     const headsPerBranch = groupBy(allHeads, (h) => h.branch);
     for (const branch in headsPerBranch) {
@@ -1346,7 +1536,10 @@ export class Repository implements IDisposable {
     defaultOnly: boolean,
   ): Promise<string[]> {
     const defaultOrAll = defaultOnly ? 'default' : undefined;
-    const allHeads = await this.repository.getHeads({ branch: defaultOrAll });
+    const allHeads = await this.repository.getHeads({
+      branch: defaultOrAll,
+      excludeSecret: true,
+    });
     const headsWithoutBookmarks = allHeads.filter(
       (h) => h.bookmarks.length === 0,
     );
@@ -1362,7 +1555,9 @@ export class Repository implements IDisposable {
     defaultOnly: boolean,
   ): Promise<string[]> {
     const defaultOrAll = defaultOnly ? 'default' : undefined;
-    const allHeads = await this.repository.getHeads({ branch: defaultOrAll });
+    const allHeads = await this.repository.getHeads({
+      branch: defaultOrAll,
+    });
     const headsWithBookmarks = allHeads.filter((h) => h.bookmarks.length > 0);
     return headsWithBookmarks.reduce(
       (prev, curr) => [...prev, ...curr.bookmarks],
@@ -1380,7 +1575,10 @@ export class Repository implements IDisposable {
 
   @sequentialize
   public async getCommitDetails(revision: string): Promise<CommitDetails> {
-    const commitPromise = this.getLogEntries({ revQuery: revision, limit: 1 });
+    const commitPromise = this.getLogEntries({
+      revQuery: revision,
+      limit: 1,
+    });
     const fileStatusesPromise = this.repository.getStatus(revision);
     const parentsPromise = this.getParents(revision);
 
@@ -1398,6 +1596,10 @@ export class Repository implements IDisposable {
     };
   }
 
+  public async getLastCommitMessage(): Promise<string> {
+    return this.repository.getLastCommitMessage();
+  }
+
   @sequentialize
   public getLogEntries(options: LogEntriesOptions = {}): Promise<Commit[]> {
     let filePaths: string[] | undefined = undefined;
@@ -1413,6 +1615,14 @@ export class Repository implements IDisposable {
       limit: options.limit || 200,
     };
     return this.repository.getLogEntries(opts);
+  }
+
+  @sequentialize
+  public async annotate(uri: Uri, rev?: string): Promise<ILineAnnotation[]> {
+    return await this.run(Operation.Annotate, () => {
+      const filePath = this.mapFileUriToRepoRelativePath(uri);
+      return this.repository.annotate(filePath, rev);
+    });
   }
 
   @throttle
@@ -1441,7 +1651,7 @@ export class Repository implements IDisposable {
 
     const groupInput: IGroupStatusesParams = {
       respositoryRoot: this.repository.root,
-      fileStatuses: fileStatuses,
+      fileStatuses: fileStatuses || [],
       repoStatus: this._repoStatus,
       resolveStatuses: resolveStatuses,
       statusGroups: this._groups,
@@ -1487,7 +1697,7 @@ export class Repository implements IDisposable {
 
   async hgrcPathIfExists(): Promise<string | undefined> {
     const filePath: string = this.hgrcPath;
-    const exists = await new Promise((c, e) => fs.exists(filePath, c));
+    const exists = await new Promise((c, _e) => fs.exists(filePath, c));
     if (exists) {
       return filePath;
     }
@@ -1510,7 +1720,7 @@ export class Repository implements IDisposable {
   }
 
   dispose(): void {
-    this.repository.hg.close(this.repository.root);
     this.disposables = dispose(this.disposables);
+    this.repository.hg.close(this.repository.root);
   }
 }

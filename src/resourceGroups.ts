@@ -78,7 +78,7 @@ export class ResourceGroup {
     return this._resources;
   }
 
-  public clear() {
+  public clear(): void {
     this._resources = [];
   }
 
@@ -201,7 +201,9 @@ export function groupStatuses({
         status = Status.CLEAN;
         break;
       default:
-        throw new HgError({ message: 'Unknown rawStatus: ' + rawStatus });
+        throw new HgError({
+          message: 'Unknown rawStatus: ' + rawStatus,
+        });
     }
 
     if (status === Status.IGNORED || status === Status.UNTRACKED) {
