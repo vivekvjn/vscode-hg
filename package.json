@@ -802,6 +802,8 @@
     "compile": "pnpm run clean && tsc -p ./",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src",
+    "format": "prettier --write src",
+    "format:check": "prettier --check src",
     "pretest": "pnpm run compile",
     "test": "vscode-test",
     "test:headless": "xvfb-run -a pnpm test",

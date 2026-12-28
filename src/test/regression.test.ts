@@ -30,7 +30,7 @@ suite('Regressions', () => {
   const uri = (name: string) => vscode.Uri.file(path.join(root, name));
 
   function initRepo(): string {
-    const dir = fs.realpathSync(
+    const dir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-')),
     );
     tempDirs.push(dir);
@@ -68,7 +68,9 @@ suite('Regressions', () => {
 
   teardown(() => {
     disposables.forEach((d) => d.dispose());
-    tempDirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+    tempDirs.forEach((d) =>
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
+    );
   });
 
   suite('push that creates a remote branch', () => {

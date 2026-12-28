@@ -47,7 +47,7 @@ suite('Hg', () => {
   });
 
   setup(() => {
-    root = fs.realpathSync(
+    root = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-')),
     );
     execFileSync('hg', ['init', root]);
@@ -57,7 +57,9 @@ suite('Hg', () => {
     );
   });
 
-  teardown(() => fs.rmSync(root, { recursive: true, force: true }));
+  teardown(() =>
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }),
+  );
 
   test('finds the repository root', async () => {
     const nested = path.join(root, 'nested');

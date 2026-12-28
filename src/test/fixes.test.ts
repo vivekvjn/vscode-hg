@@ -16,7 +16,7 @@ suite('Smaller fixes', () => {
   let disposables: { dispose(): void }[];
 
   function tempDir(): string {
-    const dir = fs.realpathSync(
+    const dir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-')),
     );
     tempDirs.push(dir);
@@ -61,7 +61,9 @@ suite('Smaller fixes', () => {
 
   teardown(() => {
     disposables.forEach((d) => d.dispose());
-    tempDirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+    tempDirs.forEach((d) =>
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
+    );
   });
 
   test('reads a large non-ASCII file intact', async () => {

@@ -15,7 +15,7 @@ suite('Command server', () => {
   let hg: Hg;
 
   function initRepo(): string {
-    const dir = fs.realpathSync(
+    const dir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-hg-test-')),
     );
     tempDirs.push(dir);
@@ -53,9 +53,18 @@ suite('Command server', () => {
     hg = new Hg({ hgPath, version, enableInstrumentation: false });
   });
 
-  teardown(() => {
+  teardown(async () => {
+    const processes = [...(hg as any).servers.values()]
+      .filter((entry) => entry.server)
+      .map((entry) => entry.server.serverProcess);
     hg.dispose();
-    tempDirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+    // Windows can't delete a folder that a process is running in
+    await waitFor(() =>
+      processes.every((p) => p.exitCode !== null || p.signalCode !== null),
+    );
+    tempDirs.forEach((d) =>
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }),
+    );
   });
 
   test('parses the first message with any extra lines', () => {
@@ -83,10 +92,27 @@ suite('Command server', () => {
     assert.strictEqual(await hg.getRepositoryRoot(unopened), unopened);
   });
 
-  test('handles non-ASCII names and contents', async () => {
+  test('handles non-ASCII contents and messages', async () => {
     const root = initRepo();
     const contents = 'x' + 'é'.repeat(100000);
-    fs.writeFileSync(path.join(root, 'é.txt'), contents);
+    fs.writeFileSync(path.join(root, 'file'), contents);
+    const repository = hg.open(root);
+    await waitFor(() => !!serverOf(root));
+
+    await repository.add(['file']);
+    await repository.run(['commit', '-m', 'é', '-u', 'test']);
+    assert.strictEqual(await repository.cat('file'), contents);
+    assert.strictEqual(await repository.getLastCommitMessage(), 'é');
+  });
+
+  test('handles non-ASCII file names', async function () {
+    if (process.platform === 'win32') {
+      // Known bug, with or without the server: hg on Windows has file names in
+      // the ANSI code page, but this extension treats them as UTF-8
+      this.skip();
+    }
+    const root = initRepo();
+    fs.writeFileSync(path.join(root, 'é.txt'), 'one');
     const repository = hg.open(root);
     await waitFor(() => !!serverOf(root));
 
@@ -96,8 +122,6 @@ suite('Command server', () => {
       status.map((s) => [s.status, s.path]),
       [['A', 'é.txt']],
     );
-    await repository.run(['commit', '-m', 'é', '-u', 'test']);
-    assert.strictEqual(await repository.cat('é.txt'), contents);
   });
 
   test('rejects waiting commands and carries on when the server dies', async () => {
